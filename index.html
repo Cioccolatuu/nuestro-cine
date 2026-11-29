@@ -90,6 +90,7 @@ label{font-size:13px;color:var(--mu);display:grid;gap:3px}
   </div>
   <nav class="tabs" id="tabs"></nav>
   <main id="app"></main>
+  <p class="sm" style="text-align:center;padding:28px 12px 70px">Datos e imágenes de TMDB. Este producto usa la API de TMDB pero no está respaldado ni certificado por TMDB.</p>
 </div>
 <button class="fab" data-a="add" aria-label="Agregar título">+</button>
 <div id="modal"><div class="sheet" id="sheet"></div></div>
@@ -139,6 +140,24 @@ const DEMO=[
 ['Cuestión de tiempo','movie',2013,123,['Romance','Comedia','Drama'],55],['The Last of Us','series',2023,55,['Drama','Zombies','Ciencia ficción'],84,2,16],
 ['Stranger Things','series',2016,50,['Ciencia ficción','Terror','Drama'],75,5,42],['Fleabag','series',2016,27,['Comedia','Drama'],89,2,12]];
 const GMAP={'sci-fi & fantasy':'Ciencia ficción','action & adventure':'Acción','suspense':'Thriller','misterio':'Thriller'};
+async function getMeta(imdb,title,year,type){
+  const k=S.cfg.omdb;if(!k)return{note:'Falta la clave de OMDb (pégala en Ajustes)'};
+  const qs=[];if(imdb)qs.push('i='+imdb);
+  qs.push('t='+encodeURIComponent(title)+(year?'&y='+year:'')+'&type='+(type==='series'?'series':'movie'));
+  let note='';
+  for(const q of qs){
+    try{
+      const o=await(await fetch('https://www.omdbapi.com/?'+q+'&apikey='+k)).json();
+      if(o.Response==='False'){const e=o.Error||'';
+        if(/limit/i.test(e))return{note:'OMDb: se alcanzó el límite diario de consultas'};
+        if(/api key/i.test(e))return{note:'OMDb: la clave no es válida o no está activada'};
+        note='OMDb no encontró el título';continue}
+      const m=parseInt(o.Metascore);if(m)return{meta:m};
+      note='OMDb devolvió N/A como Metascore: escríbelo a mano';
+    }catch(e){return{note:'No se pudo consultar OMDb (sin conexión)'}}
+  }
+  return{note};
+}
 const Prov={
   async search(q){
     const k=S.cfg.tmdb;
@@ -153,8 +172,10 @@ const Prov={
       r.dur=d.runtime||(d.episode_run_time||[])[0]||0;
       r.tags=(d.genres||[]).map(g=>{const n=g.name.toLowerCase();return GMAP[n]||n.charAt(0).toUpperCase()+n.slice(1)});
       r.seasons=d.number_of_seasons||0;r.epsTotal=d.number_of_episodes||0;
-      const im=(d.external_ids||{}).imdb_id;
-      if(S.cfg.omdb&&im){const o=await(await fetch('https://www.omdbapi.com/?i='+im+'&apikey='+S.cfg.omdb)).json();if(o.Metascore&&o.Metascore!=='N/A')r.meta=+o.Metascore}
+      r.sEps=(d.seasons||[]).filter(x=>x.season_number>0).map(x=>x.episode_count);
+      r.otitle=d.original_title||d.original_name||'';
+      const im=d.imdb_id||(d.external_ids||{}).imdb_id;
+      const g=await getMeta(im,r.otitle||r.title,r.year,r.type);if(g.meta){r.meta=g.meta;r.metaNote=''}else r.metaNote=g.note;
     }catch(e){toast('Faltaron datos externos: complétalos a mano')}
     return r;
   }
@@ -174,21 +195,31 @@ function poster(it){
   const h=[...(it.title||'?')].reduce((a,c)=>a+c.charCodeAt(0),0)%360;
   return '<div class="po" style="background:linear-gradient(160deg,hsl('+h+' 55% 38%),hsl('+((h+50)%360)+' 60% 20%))"><span>'+esc(it.title)+'</span>'+(it.cover?'<img src="'+esc(it.cover)+'" alt="Portada de '+esc(it.title)+'" onerror="this.remove()">':'')+'</div>';
 }
+function sProg(it){
+  const p=it.prog||{},s=Math.max(1,+p.season||1),e=+p.ep||0,L=(it.sEps||[]).map(Number).filter(n=>n>0);
+  const sum=L.reduce((a,b)=>a+b,0),total=+it.epsTotal||sum;
+  const inSeason=L.length?(L[s-1]||0):(+p.epsSeason||0);
+  let watched=e,approx=false;
+  if(L.length)watched=L.slice(0,s-1).reduce((a,b)=>a+b,0)+e;
+  else if(+p.epsSeen)watched=+p.epsSeen;
+  else if(s>1&&it.seasons&&total){watched=Math.round((s-1)*total/it.seasons)+e;approx=true}
+  return{s,e,inSeason,total,watched,approx};
+}
 function remain(it){
   if(it.type==='movie'){const l=Math.max(0,(it.dur||0)*60-(it.pos||0));return 'Quedaron en '+hms(it.pos||0)+(it.dur?' — solo les queda '+dur(l/60)+' de película':'')}
-  const p=it.prog||{};let s='Van en T'+(p.season||1)+' · cap. '+(p.ep||0);
-  if(p.epsSeason)s+='. Les quedan '+pl(Math.max(0,p.epsSeason-(p.ep||0)),'capítulo')+' para terminar la temporada';
-  if(it.epsTotal)s+='. Les quedan '+pl(Math.max(0,it.epsTotal-(p.epsSeen||0)),'capítulo')+' para terminar la serie';
-  return s;
+  const r=sProg(it);let t='Van en T'+r.s+' · cap. '+r.e;
+  if(r.inSeason)t+='. Les quedan '+pl(Math.max(0,r.inSeason-r.e),'capítulo')+' para terminar la temporada';
+  if(r.total)t+='. Les quedan '+pl(Math.max(0,r.total-r.watched),'capítulo')+' para terminar la serie'+(r.approx?' (aprox.)':'');
+  return t;
 }
 function pct(it){
   if(it.type==='movie')return it.dur?Math.min(100,(it.pos||0)/(it.dur*60)*100):0;
-  const p=it.prog||{};return it.epsTotal?Math.min(100,(p.epsSeen||0)/it.epsTotal*100):p.epsSeason?Math.min(100,(p.ep||0)/p.epsSeason*100):0;
+  const r=sProg(it);return r.total?Math.min(100,r.watched/r.total*100):r.inSeason?Math.min(100,r.e/r.inSeason*100):0;
 }
 function card(it){
   const a=avg(it);
   return '<button class="card" data-a="open" data-id="'+it.id+'"><div class="bar" style="background:'+whoBg(it.who)+'"></div>'+poster(it)
-  +'<div class="in"><b>'+esc(it.title)+'</b><span class="sm">'+(it.type==='series'?'Serie':'Película')+(it.year?' · '+it.year:'')+(it.dur?' · '+dur(it.dur):'')+(it.plat?' · '+esc(it.plat):'')+'</span>'
+  +'<div class="in"><b>'+esc(it.title)+'</b><span class="sm"><b>'+({pending:'Pendiente',progress:'En curso',seen:'Visto'}[it.status])+'</b> · '+(it.type==='series'?'Serie':'Película')+(it.year?' · '+it.year:'')+(it.dur?' · '+dur(it.dur):'')+(it.plat?' · '+esc(it.plat):'')+'</span>'
   +'<span class="sm">'+(it.meta?'Metacritic '+it.meta:'Sin Metacritic')+(a?' · ★ '+a.toFixed(1):'')+'</span>'
   +(it.status==='progress'?'<div class="prog"><div style="width:'+pct(it)+'%"></div></div>':'')
   +'<span>'+(it.tags||[]).slice(0,3).map(t=>'<span class="tg">'+esc(t)+'</span> ').join('')+'</span></div></button>';
@@ -205,14 +236,21 @@ function vHome(){
   +'<section class="box top5"><h2>Etiquetas más vistas</h2>'+(top.length?top.map((t,i)=>'<div><em>'+(i+1)+'</em><span><b><a href="#" data-a="tagjump" data-v="'+esc(t[0])+'" style="color:inherit">'+esc(t[0])+'</a></b><br><span class="sm">Han visto '+pl(t[1],'título')+' de '+esc(t[0].toLowerCase())+'</span></span></div>').join(''):'<p class="sm">Cuando marquen títulos como vistos, aquí aparece su top 5.</p>')+'</section>'
   +(pend.length?'<h2 style="margin:6px 0 10px">Pendientes recientes</h2><div class="grid">'+pend.slice(-6).reverse().map(card).join('')+'</div>':'');
 }
+const ST={pending:'Pendiente',progress:'En curso',seen:'Visto'};
+function catList(){
+  const q=norm((ui.q||'').trim());
+  const L=S.items.filter(i=>(ui.type==='all'||i.type===ui.type)&&(ui.st==='all'||i.status===ui.st)&&(ui.who==='all'||i.who===ui.who)&&(!ui.tag||(i.tags||[]).includes(ui.tag))&&(!q||norm(i.title+' '+(i.plat||'')).includes(q)));
+  return L.length?'<p class="sm mt">'+pl(L.length,'título')+'</p><div class="grid">'+L.map(card).join('')+'</div>'
+    :S.items.length?'<p class="sm mt">'+(q?'No hay nada llamado «'+esc(ui.q)+'» en el catálogo. Pueden agregarlo con la lupa de arriba.':'Nada coincide con estos filtros.')+'</p>':empty('El catálogo está vacío.');
+}
 function vCat(){
   const tags=[...new Set(S.items.flatMap(i=>i.tags||[]))].sort();
   const seg=(k,opts)=>'<div class="chips">'+opts.map(o=>'<button class="chip '+(ui[k]===o[0]?'on':'')+'" data-a="flt" data-k="'+k+'" data-v="'+o[0]+'">'+o[1]+'</button>').join('')+'</div>';
-  let L=S.items.filter(i=>(ui.type==='all'||i.type===ui.type)&&(ui.st==='all'||i.status===ui.st)&&(ui.who==='all'||i.who===ui.who)&&(!ui.tag||(i.tags||[]).includes(ui.tag)));
   return seg('type',[['all','Todo'],['movie','Películas'],['series','Series']])+seg('st',[['all','Todos los estados'],['pending','Pendientes'],['progress','En curso'],['seen','Vistos']])
    +seg('who',[['all','De cualquiera'],['b','Quería '+S.cfg.nb],['a','Quería '+S.cfg.na],['both','Los dos']])
+   +'<div class="search" style="margin:12px 0 6px"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="cq" placeholder="Buscar en nuestro catálogo (ej. Toy Story 2)" autocomplete="off" value="'+esc(ui.q||'')+'"><button class="x" id="cqx" data-a="cqx" aria-label="Limpiar búsqueda" style="position:absolute;right:8px;top:6px;line-height:1"'+(ui.q?'':' hidden')+'>×</button></div>'
    +'<div class="chips">'+tags.map(t=>'<button class="chip '+(ui.tag===t?'on':'')+'" data-a="tag" data-v="'+esc(t)+'">'+esc(t)+'</button>').join('')+'</div>'
-   +(L.length?'<div class="grid mt">'+L.map(card).join('')+'</div>':S.items.length?'<p class="sm mt">Nada coincide con estos filtros.</p>':empty('El catálogo está vacío.'));
+   +'<div id="catres">'+catList()+'</div>';
 }
 function vCal(){
   const d=ui.cal,y=d.getFullYear(),m=d.getMonth(),first=new Date(y,m,1),off=(first.getDay()+6)%7,n=new Date(y,m+1,0).getDate();
@@ -248,7 +286,7 @@ function apply(){
 
 /* ============ Modales ============ */
 function modal(h){$('#sheet').innerHTML=h;$('#modal').classList.add('on')}
-function close(){$('#modal').classList.remove('on');ui.draft=null;ui.mode=null}
+function close(){$('#modal').classList.remove('on');ui.draft=null;ui.mode=null;apply()}
 function form(){
   const d=ui.draft,tags=[...new Set(TAGS.concat(d.tags||[]))];
   modal('<div class="sp"><h2>'+(d.id?'Editar título':'Nuevo título')+'</h2><button class="x" data-a="close" aria-label="Cerrar">×</button></div><div class="f mt">'
@@ -273,12 +311,12 @@ function detail(id,keep){
   +'<p class="sm">Metacritic: '+(it.meta||'sin dato')+(it.plat?' · '+esc(it.plat):'')+'</p><span class="tg" style="background:'+whoBg(it.who)+';color:#fff;border:0">'+whoTxt(it.who)+'</span>'
   +'<div class="chips">'+(it.tags||[]).map(t=>'<button class="chip" data-a="tagjump" data-v="'+esc(t)+'">'+esc(t)+'</button>').join('')+'</div></div></div>'
   +'<div class="seg mt">'+[['pending','Pendiente'],['progress','En curso'],['seen','Visto']].map(s=>'<button data-a="setst" data-id="'+id+'" data-v="'+s[0]+'" class="'+(it.status===s[0]?'on':'')+'" style="'+(it.status===s[0]?'background:var(--tx);color:var(--bg)':'')+'">'+s[1]+'</button>').join('')+'</div>'
-  +(it.status==='progress'?'<div class="box mt"><b>'+esc(remain(it))+'</b><div class="prog"><div style="width:'+pct(it)+'%"></div></div>'
+  +(it.status==='progress'?'<div class="box mt"><b id="rem">'+esc(remain(it))+'</b><div class="prog"><div id="bar" style="width:'+pct(it)+'%"></div></div>'
     +(it.type==='movie'?'<label>Nos quedamos en (hh:mm:ss)'+inp('pos',hms(it.pos||0),'hms','data-r="1"')+'</label>'
-    :'<div class="two"><label>Temporada actual'+inp('prog.season',p.season||1,'n','data-r="1"')+'</label><label>Capítulo actual'+inp('prog.ep',p.ep||0,'n','data-r="1"')+'</label><label>Capítulos de esta temporada'+inp('prog.epsSeason',p.epsSeason||'','n','data-r="1"')+'</label><label>Capítulos vistos de la serie'+inp('prog.epsSeen',p.epsSeen||0,'n','data-r="1"')+'</label><label>Capítulos totales de la serie'+inp('epsTotal',it.epsTotal||'','n','data-r="1"')+'</label></div>')
+    :'<div class="two"><label>Temporada actual'+inp('prog.season',p.season||1,'n','data-r="1" data-live')+'</label><label>Capítulo actual'+inp('prog.ep',p.ep||0,'n','data-r="1" data-live')+'</label></div><label>Capítulos por temporada (separados por coma)'+inp('sEps',(it.sEps||[]).join(','),'list','data-r="1" placeholder="24,24,25,24…"')+'</label><div class="two"><label>Total de capítulos de la serie'+inp('epsTotal',it.epsTotal||'','n','data-r="1" data-live')+'</label><label>Capítulos de esta temporada (si no hay lista)'+inp('prog.epsSeason',p.epsSeason||'','n','data-r="1" data-live')+'</label></div>')
     +(it.type==='movie'&&!it.dur?'<label>Duración total (min)'+inp('dur',it.dur||'','n','data-r="1"')+'</label>':'')+'</div>':'')
   +(it.status==='seen'?'<div class="box mt"><label>Fecha en que la vieron / terminaron<input type="date" data-id="'+id+'" data-k="seenDate" value="'+esc(it.seenDate||'')+'" data-r="1" '+(it.unk?'disabled':'')+'></label><label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" style="width:auto" data-id="'+id+'" data-k="unk" data-t="chk" data-r="1" '+(it.unk?'checked':'')+'> No recordamos</label></div>':'')
-  +'<div class="box mt"><h3>Notas y comentarios</h3>'+['b','a'].map(w=>'<div class="mt"><b style="color:var(--'+w+')">'+esc(nm(w))+'</b><div>'+stars(it,w)+'</div><textarea data-id="'+id+'" data-k="comment.'+w+'" placeholder="Comentario de '+esc(nm(w))+'">'+esc(it.comment?.[w]||'')+'</textarea></div>').join('')
+  +'<div class="box mt"><label>Metacritic (0 a 100)'+inp('meta',it.meta||'','n','data-r="1" type="number" min="0" max="100"')+'</label>'+(!it.meta&&it.metaNote?'<p class="sm">'+esc(it.metaNote)+'</p>':'')+'</div><div class="box mt"><h3>Notas y comentarios</h3>'+['b','a'].map(w=>'<div class="mt"><b style="color:var(--'+w+')">'+esc(nm(w))+'</b><div>'+stars(it,w)+'</div><textarea data-id="'+id+'" data-k="comment.'+w+'" placeholder="Comentario de '+esc(nm(w))+'">'+esc(it.comment?.[w]||'')+'</textarea></div>').join('')
   +(avg(it)?'<p class="sm mt">Promedio conjunto: ★ '+avg(it).toFixed(1)+' de 5</p>':'')+'</div>'
   +'<div class="seg mt"><button data-a="edit" data-id="'+id+'">Editar datos</button><button data-a="del" data-id="'+id+'" style="color:#dc2626">Eliminar</button></div>');
   if(keep)$('#sheet').scrollTop=scroll;
@@ -286,7 +324,7 @@ function detail(id,keep){
 function cfgModal(){const c=S.cfg;modal('<div class="sp"><h2>Ajustes de pareja</h2><button class="x" data-a="close" aria-label="Cerrar">×</button></div><div class="f mt">'
   +'<div class="two"><label>Nombre (azul)<input data-c="na" value="'+esc(c.na)+'"></label><label>Color<input type="color" data-c="ca" value="'+c.ca+'"></label><label>Nombre (rosa)<input data-c="nb" value="'+esc(c.nb)+'"></label><label>Color<input type="color" data-c="cb" value="'+c.cb+'"></label></div>'
   +'<label>Clave de TMDB (autocompleta portada, duración y géneros)<input data-c="tmdb" value="'+esc(c.tmdb)+'"></label><label>Clave de OMDb (trae el Metascore)<input data-c="omdb" value="'+esc(c.omdb)+'"></label>'
-  +'<button data-a="seed">Importar nuestra lista inicial</button><button data-a="complete">Completar portadas y datos (TMDB)</button><button data-a="roomreset">Cambiar código de pareja</button><p class="sm">Sin claves, la búsqueda usa un catálogo de ejemplo y todo se puede completar a mano. Las claves se guardan solo en este navegador.</p></div>')}
+  +'<button data-a="complete">Completar portadas y datos (TMDB)</button><button data-a="roomreset">Cambiar código de pareja</button><p class="sm">Sin claves, la búsqueda usa un catálogo de ejemplo y todo se puede completar a mano. Las claves se guardan solo en este navegador.</p></div>')}
 
 /* ============ Acciones ============ */
 const A={
@@ -297,7 +335,7 @@ const A={
   open:id=>detail(id),close,
   add:()=>{ui.draft={type:'movie',tags:[],who:'both',status:'pending'};ui.mode='form';form()},
   manual:(i,v)=>{ui.draft={title:v,type:'movie',tags:[],who:'both',status:'pending'};$('#res').hidden=true;$('#q').value='';ui.mode='form';form()},
-  pick:async(i,v)=>{const r=await Prov.detail({...ui.results[+v]});ui.draft={tags:[],who:'both',status:'pending',...r};$('#res').hidden=true;$('#q').value='';ui.mode='form';form()},
+  pick:async(i,v)=>{const r=await Prov.detail({...ui.results[+v]});if(r.metaNote)toast(r.metaNote);ui.draft={tags:[],who:'both',status:'pending',...r};$('#res').hidden=true;$('#q').value='';ui.mode='form';form()},
   ftag:(i,v)=>{const t=ui.draft.tags=ui.draft.tags||[];const k=t.indexOf(v);k<0?t.push(v):t.splice(k,1);form()},
   fwho:(i,v)=>{ui.draft.who=v;form()},
   fsave:()=>{const d=ui.draft;if(!d.title?.trim())return toast('Falta el título');
@@ -311,7 +349,7 @@ const A={
   day:(i,v)=>{ui.day=ui.day===v?null:v;apply()},
   spin:()=>{const pool=rlPool();if(!pool.length)return toast('No hay pendientes con esos filtros');let n=0;const tick=()=>{ui.rl.pick=pool[Math.floor(Math.random()*pool.length)].id;apply();n++;if(n<16)setTimeout(tick,60+n*14)};tick()},
   rlgo:(id,v)=>{const it=get(id);it.status=v;if(v==='seen')it.seenDate=iso(new Date());save();ui.rl.pick=null;apply();toast(v==='seen'?'Pasó a vistos':'Pasó a en curso')},
-  cfg:cfgModal,seed:()=>seed(),complete:()=>complete(),
+  cfg:cfgModal,cqx:()=>{ui.q='';apply();$('#cq')&&$('#cq').focus()},complete:()=>complete(),
   roomreset:()=>{try{localStorage.removeItem('cine-room')}catch(e){}location.reload()},
   demo:()=>{DEMO.slice(0,8).forEach((d,i)=>S.items.push({id:uid(),title:d[0],type:d[1],year:d[2],dur:d[3],tags:d[4],meta:d[5],seasons:d[6]||0,epsTotal:d[7]||0,cover:'',who:['both','b','a'][i%3],status:'pending',rating:{},comment:{},prog:{}}));save();apply()}
 };
@@ -328,136 +366,25 @@ document.addEventListener('change',e=>{
   if(ds.d){ui.draft[ds.d]=ds.n!==undefined?(+t.value||0):t.value;if(ds.d==='type')form();return}
   if(ds.cover!==undefined&&t.files[0]){const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),s=Math.min(1,400/im.width);c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);ui.draft.cover=c.toDataURL('image/jpeg',.8);form()};im.src=r.result};r.readAsDataURL(t.files[0]);return}
   if(ds.k){const it=get(ds.id);if(!it)return;let v=t.value;
-    if(ds.t==='n')v=+v||0;else if(ds.t==='hms')v=unhms(v);else if(ds.t==='chk')v=t.checked;
-    setPath(it,ds.k,v);save();apply();if(ds.r)detail(ds.id,true)}
+    if(ds.t==='n')v=+v||0;else if(ds.t==='hms')v=unhms(v);else if(ds.t==='chk')v=t.checked;else if(ds.t==='list')v=String(v).split(/[^0-9]+/).map(Number).filter(n=>n>0);
+    setPath(it,ds.k,v);if(ds.t==='list')it.epsTotal=v.reduce((a,b)=>a+b,0)||it.epsTotal;save();apply();if(ds.r)detail(ds.id,true)}
+});
+document.addEventListener('input',e=>{
+  const t=e.target,ds=t.dataset;
+  if(t.id==='cq'){ui.q=t.value;$('#catres').innerHTML=catList();$('#cqx').hidden=!t.value;return}
+  if(ds.live!==undefined&&ds.k){const it=get(ds.id);if(!it)return;setPath(it,ds.k,+t.value||0);save();
+    const r=$('#rem');if(r)r.textContent=remain(it);const b=$('#bar');if(b)b.style.width=pct(it)+'%'}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.newtag!==undefined){const v=e.target.value.trim();if(v){ui.draft.tags=ui.draft.tags||[];if(!ui.draft.tags.includes(v))ui.draft.tags.push(v);form()}}if(e.key==='Escape')close()});
 
 /* ============ Lista inicial e importación ============
    Formato: estado (P pendiente, C en curso, V visto) | tipo (m película, s serie) | título | plataforma | temporada,capítulo */
-const SEED=`P|s|Game of Thrones|HBO
-P|s|Gen V|Prime Video
-P|m|Love, Rosie|Disney
-P|m|Toy Story|Disney
-P|s|South Park
-P|m|500 días con Summer|Disney
-P|m|Shrek|HBO
-P|m|Más allá de ti|HBO
-P|m|The Lego Movie|HBO
-P|m|The Lego Movie 2|HBO
-P|m|Ready Player One|HBO
-P|m|La familia Mitchell vs. las máquinas|Netflix
-P|s|Seishun Buta Yarou wa Bunny Girl Senpai no Yume wo Minai|Netflix
-P|m|El hoyo|Netflix
-P|s|The 8 Show|Netflix
-P|m|Cars
-P|m|Cars 2
-P|m|Cars 3
-P|m|Cars 4
-P|s|Wonder Egg Priority
-P|s|Dark|Netflix
-P|m|The Batman|Apple TV
-P|m|Mi novio es un zombie|Apple TV
-P|m|Poor Things
-P|m|El expreso polar|Amazon
-P|m|A Haunted House 2
-P|m|Miller's Girl|Prime
-P|m|Sausage Party|Prime
-P|m|Weathering with You|Prime
-P|m|Over the Sky|Prime
-P|m|Fall|Prime
-P|m|Como si fuera la primera vez|Max
-P|m|Scream 2
-P|s|Supernatural
-P|m|El joven manos de tijera|Prime
-P|m|It
-P|m|It: Capítulo 2
-P|s|Smiling Friends
-P|s|El Eternauta
-P|s|Death Note
-P|m|Deadpool & Wolverine|Disney
-P|m|Zootopia 2
-P|m|Five Nights at Freddy's
-C|s|Rick and Morty||1,6
-C|s|Gravity Falls||1,7
-C|s|Friends|HBO
-C|s|The Walking Dead: Daryl Dixon
-C|s|The Walking Dead: Dead City
-C|s|Percy Jackson y los dioses del Olimpo||2,0
-C|s|Arcane||2,0
-V|m|Patos
-V|s|Breaking Bad
-V|m|Deadpool
-V|m|Deadpool 2
-V|s|Kimetsu no Yaiba
-V|s|Hora de aventura
-V|s|Hora de aventura: Fionna y Cake
-V|m|Lego Batman: la película
-V|m|Ted
-V|m|Ted 2
-V|m|Los juegos del hambre
-V|m|Los juegos del hambre: En llamas
-V|m|Los juegos del hambre: Sinsajo - Parte 1
-V|m|Los juegos del hambre: Sinsajo - Parte 2
-V|m|Los juegos del hambre: La balada de pájaros cantores y serpientes
-V|s|Más allá del jardín
-V|m|Intensamente 2
-V|m|A Haunted House
-V|m|Your Name
-V|m|Immaculate
-V|m|La falla de San Andrés
-V|m|El extraño mundo de Jack
-V|m|Scream
-V|m|Scary Movie
-V|m|Venom: El último baile
-V|s|Los juegos del calamar
-V|s|Beast Games
-V|m|El origen de los guardianes
-V|m|Norbit
-V|s|The Walking Dead
-V|s|The Walking Dead: The Ones Who Live
-V|m|Cómo entrenar a tu dragón
-V|m|Cómo entrenar a tu dragón 2
-V|m|Cómo entrenar a tu dragón 3
-V|m|Halloween (1978)
-V|m|Halloween (2018)
-V|m|Halloween Kills
-V|m|Halloween Ends
-V|s|Dan Da Dan
-V|m|Destino final
-V|m|Destino final 2
-V|m|Destino final 3
-V|m|Destino final 4
-V|m|Destino final 5
-V|m|Destino final 6: Lazos de sangre
-V|m|Five Nights at Freddy's 2
-V|m|La sociedad de la nieve
-V|m|Hachiko
-V|m|Harry Potter y la piedra filosofal
-V|m|Chainsaw Man: La película - Reze
-V|m|Frankenstein
-V|m|Coraline
-V|s|The Boys
-V|m|Thor: Ragnarok
-V|s|Viernes 13: la serie
-V|m|Hoppers
-V|m|Toy Story 5`;
-function seed(){
-  const have=new Set(S.items.map(i=>norm(i.title)));let n=0;
-  SEED.split('\n').forEach(l=>{
-    const[st,ty,title,plat,pg]=l.split('|');
-    if(!title||have.has(norm(title)))return;
-    const it={id:uid(),title,type:ty==='s'?'series':'movie',plat:plat||'',who:'both',status:{P:'pending',C:'progress',V:'seen'}[st],tags:[],cover:'',rating:{},comment:{},prog:{}};
-    if(st==='V')it.unk=true;
-    if(pg){const[a,b]=pg.split(',');it.prog={season:+a,ep:+b}}
-    S.items.push(it);have.add(norm(title));n++;
-  });
-  close();save();apply();toast(n+' títulos importados');
-}
 async function complete(){
   if(!S.cfg.tmdb)return toast('Primero pega tu clave de TMDB en Ajustes');
   close();
-  const L=S.items.filter(i=>!i.cover||!i.dur||!(i.tags||[]).length);let n=0;
+  const retry=n=>!n||/clave|límite|sin conexión/.test(n);
+  const L=S.items.filter(i=>!i.cover||!i.dur||!(i.tags||[]).length||(i.type==='series'&&!(i.sEps||[]).length)||(!i.meta&&retry(i.metaNote)));
+  let n=0,got=0;const notes={};
   for(const it of L){
     try{
       const r=await Prov.search(it.title),m=r.find(x=>x.type===it.type)||r[0];
@@ -466,16 +393,19 @@ async function complete(){
         if(!it.cover&&d.cover)it.cover=d.cover;
         if(!it.dur&&d.dur)it.dur=d.dur;
         if(!(it.tags||[]).length&&d.tags)it.tags=d.tags;
-        if(!it.meta&&d.meta)it.meta=d.meta;
         if(!it.year&&d.year)it.year=+d.year;
         if(!it.seasons&&d.seasons)it.seasons=d.seasons;
         if(!it.epsTotal&&d.epsTotal)it.epsTotal=d.epsTotal;
-      }
+        if(!(it.sEps||[]).length&&(d.sEps||[]).length)it.sEps=d.sEps;
+        if(!it.meta){if(d.meta){it.meta=d.meta;it.metaNote='';got++}else{it.metaNote=d.metaNote||'';const k=d.metaNote||'sin motivo';notes[k]=(notes[k]||0)+1}}
+      }else{it.metaNote='TMDB no encontró el título';notes[it.metaNote]=(notes[it.metaNote]||0)+1}
     }catch(e){}
     if(++n%10===0){save();apply();toast('Completando '+n+' de '+L.length)}
     await new Promise(r=>setTimeout(r,200));
   }
-  save();apply();toast('Listo: '+n+' títulos revisados');
+  save();apply();
+  modal('<div class="sp"><h2>Resultado</h2><button class="x" data-a="close" aria-label="Cerrar">×</button></div><p class="mt">'+n+' títulos revisados. Metascore obtenido en '+got+'.</p>'
+    +(Object.keys(notes).length?'<p class="sm">Sin Metascore:</p><ul>'+Object.entries(notes).map(([k,v])=>'<li>'+v+' × '+esc(k)+'</li>').join('')+'</ul><p class="sm">Puedes escribir el Metacritic a mano en la ficha de cada título.</p>':''));
 }
 
 /* ============ Nube (Supabase) ============
@@ -491,6 +421,7 @@ function queuePush(){
     const c=cur(),old=snap;
     const up=Object.keys(c).filter(k=>c[k]!==old[k]).map(k=>({room:ROOM,id:k,data:JSON.parse(c[k]),updated_at:new Date().toISOString()}));
     const del=Object.keys(old).filter(k=>!(k in c));
+    if(del.length>5){pending=false;return toast('Se bloqueó un borrado masivo por seguridad')}
     snap=c;let err=null;
     if(up.length)err=(await sb.from('cine').upsert(up)).error;
     if(!err&&del.length)err=(await sb.from('cine').delete().eq('room',ROOM).in('id',del)).error;
@@ -506,6 +437,7 @@ async function pull(){
   if(!sb||pending)return;
   const{data,error}=await sb.from('cine').select('id,data').eq('room',ROOM);
   if(error||pending)return;
+  if(!data.length&&Object.keys(snap).length)return;
   const m={};data.forEach(r=>m[r.id]=st(r.data));
   if(Object.keys(m).every(k=>m[k]===snap[k])&&Object.keys(snap).every(k=>k in m))return;
   S.items=data.filter(r=>r.id!=='cfg').map(r=>r.data);
