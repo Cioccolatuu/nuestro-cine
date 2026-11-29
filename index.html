@@ -195,7 +195,7 @@ async function loadProv(it){
   try{
     if(!it.tmdb){const r=await Prov.search(it.title),m=r.find(x=>x.type===it.type)||r[0];if(m&&m.tmdb){it.tmdb=m.tmdb;it.mt=m.mt}}
     if(!it.tmdb)return false;
-    const w=await(await fetch('https://api.themoviedb.org/3/'+it.mt+'/'+it.tmdb+'/watch/providers?api_key='+k)).json();
+    const w=await tm(it.mt+'/'+it.tmdb+'/watch/providers');
     if(!w.results)return false;
     it.prov=provFrom(w);return true;
   }catch(e){return false}
@@ -224,44 +224,62 @@ async function getMeta(imdb,title,year,type){
         if(/limit/i.test(e))return{note:'OMDb: se alcanzó el límite diario de consultas'};
         if(/api key/i.test(e))return{note:'OMDb: la clave no es válida o no está activada'};
         note='OMDb no encontró el título';continue}
-      const m=parseInt(o.Metascore);if(m)return{meta:m};
-      note='OMDb devolvió N/A como Metascore: escríbelo a mano';
+      const m=parseInt(o.Metascore);if(m)return{meta:m,imdb:o.imdbID};
+      return{note:'OMDb devolvió N/A como Metascore: escríbelo a mano'};
     }catch(e){return{note:'No se pudo consultar OMDb (sin conexión)'}}
   }
   return{note};
 }
+async function tm(path,qs){
+  const k=(S.cfg.tmdb||'').trim(),bearer=k.length>40;
+  const r=await fetch('https://api.themoviedb.org/3/'+path+'?'+(bearer?'':'api_key='+encodeURIComponent(k)+'&')+(qs||''),bearer?{headers:{Authorization:'Bearer '+k,accept:'application/json'}}:undefined);
+  if(!r.ok)throw new Error(r.status===401?'TMDB rechazó la clave (usa la "API Key" v3 o el token de lectura, sin espacios)':'TMDB respondió con error '+r.status);
+  return r.json();
+}
 const Prov={
   async search(q){
-    const k=S.cfg.tmdb;
-    if(k){try{const r=await(await fetch('https://api.themoviedb.org/3/search/multi?api_key='+k+'&language=es-ES&query='+encodeURIComponent(q))).json();
-      return r.results.filter(x=>x.media_type!=='person').slice(0,6).map(x=>({tmdb:x.id,mt:x.media_type,title:x.title||x.name,type:x.media_type==='tv'?'series':'movie',year:(x.release_date||x.first_air_date||'').slice(0,4),cover:x.poster_path?'https://image.tmdb.org/t/p/w342'+x.poster_path:''}))}catch(e){}}
+    Prov.note='';
+    if(!S.cfg.tmdb)Prov.note='Falta la clave de TMDB (en Ajustes): por ahora solo se ven títulos de ejemplo.';
+    else try{
+      const r=await tm('search/multi','language=es-ES&include_adult=false&query='+encodeURIComponent(q));
+      const L=(r.results||[]).filter(x=>x.media_type==='movie'||x.media_type==='tv').slice(0,8).map(x=>({tmdb:x.id,mt:x.media_type,title:x.title||x.name,type:x.media_type==='tv'?'series':'movie',year:(x.release_date||x.first_air_date||'').slice(0,4),cover:x.poster_path?'https://image.tmdb.org/t/p/w342'+x.poster_path:''}));
+      if(!L.length)Prov.note='TMDB no encontró resultados para «'+q+'».';
+      return L;
+    }catch(e){Prov.note=e.message+'. Mostrando ejemplos.'}
     const n=norm(q);
     return DEMO.filter(d=>norm(d[0]).includes(n)).slice(0,6).map(d=>({title:d[0],type:d[1],year:d[2],dur:d[3],tags:d[4],meta:d[5],seasons:d[6]||0,epsTotal:d[7]||0,cover:''}));
   },
   async detail(r){
     if(!r.tmdb)return r;const k=S.cfg.tmdb;
-    try{const d=await(await fetch('https://api.themoviedb.org/3/'+r.mt+'/'+r.tmdb+'?api_key='+k+'&language=es-ES&append_to_response=external_ids,watch/providers')).json();
+    try{const d=await tm(r.mt+'/'+r.tmdb,'language=es-ES&append_to_response=external_ids,watch/providers');
       r.dur=d.runtime||(d.episode_run_time||[])[0]||0;
       r.tags=(d.genres||[]).map(g=>{const n=g.name.toLowerCase();return GMAP[n]||n.charAt(0).toUpperCase()+n.slice(1)});
       r.seasons=d.number_of_seasons||0;r.epsTotal=d.number_of_episodes||0;
       r.sEps=(d.seasons||[]).filter(x=>x.season_number>0).map(x=>x.episode_count);
       r.otitle=d.original_title||d.original_name||'';
       r.prov=provFrom(d['watch/providers']);
-      const im=d.imdb_id||(d.external_ids||{}).imdb_id;
+      const im=d.imdb_id||(d.external_ids||{}).imdb_id;r.imdb=im||'';
       const g=await getMeta(im,r.otitle||r.title,r.year,r.type);if(g.meta){r.meta=g.meta;r.metaNote=''}else r.metaNote=g.note;
-    }catch(e){toast('Faltaron datos externos: complétalos a mano')}
+    }catch(e){toast('Faltaron datos externos ('+e.message+'): complétalos a mano')}
     return r;
   }
 };
 let qt;
-$('#q').addEventListener('input',e=>{clearTimeout(qt);const q=e.target.value.trim();const box=$('#res');
+let qseq=0;
+$('#q').addEventListener('input',e=>{
+  clearTimeout(qt);const q=e.target.value.trim(),box=$('#res');
   if(q.length<2){box.hidden=true;return}
+  const my=++qseq;
   qt=setTimeout(async()=>{
-    const r=await Prov.search(q);ui.results=r;
-    box.innerHTML=r.map((x,i)=>'<button data-a="pick" data-v="'+i+'">'+poster({title:x.title,cover:x.cover}).replace('class="po"','class="po" style="min-height:54px"')+'<span><b>'+esc(x.title)+'</b><br><span class="sm">'+(x.type==='series'?'Serie':'Película')+(x.year?' · '+x.year:'')+'</span></span></button>').join('')
-    +'<button data-a="manual" data-v="'+esc(q)+'"><span>Agregar «<b>'+esc(q)+'</b>» a mano</span></button>';
-    box.hidden=false;
-  },300)});
+    box.innerHTML='<p class="sm" style="padding:12px">Buscando…</p>';box.hidden=false;
+    const r=await Prov.search(q);if(my!==qseq)return;ui.results=r;
+    const mini=x=>poster({title:x.title,cover:x.cover}).replace('class="po" style="','class="po" style="min-height:54px;');
+    box.innerHTML=(Prov.note?'<p class="sm" style="padding:10px 12px;border-bottom:1px solid var(--bd)">'+esc(Prov.note)+'</p>':'')
+      +r.map((x,i)=>{const ex=S.items.find(it=>norm(it.title)===norm(x.title));
+        return '<button data-a="pick" data-v="'+i+'">'+mini(x)+'<span><b>'+esc(x.title)+'</b><br><span class="sm">'+(x.type==='series'?'Serie':'Película')+(x.year?' · '+x.year:'')+(ex?' · ya está en el catálogo ('+ST[ex.status]+')':'')+'</span></span></button>'}).join('')
+      +'<button data-a="manual" data-v="'+esc(q)+'"><span>Agregar «<b>'+esc(q)+'</b>» a mano</span></button>';
+  },300);
+});
 
 /* ============ Vistas ============ */
 function poster(it,b){
@@ -361,17 +379,30 @@ function apply(){
 function modal(h){$('#sheet').innerHTML=h;$('#modal').classList.add('on')}
 function close(){$('#modal').classList.remove('on');ui.draft=null;ui.mode=null;apply()}
 function form(){
-  const d=ui.draft,tags=[...new Set(TAGS.concat(d.tags||[]))];
+  const d=ui.draft,tags=[...new Set(TAGS.concat(d.tags||[]))],st=d.status||'pending',p=d.prog||{};
+  const on=(c,w)=>c?'background:'+(w||'var(--tx)')+';color:#fff':'';
+  const hint=pbrands(d);
+  const sec=st==='progress'
+    ?(d.type==='series'?'<div class="two"><label>Temporada actual<input type="number" data-d="prog.season" data-n value="'+(p.season||1)+'"></label><label>Capítulo actual<input type="number" data-d="prog.ep" data-n value="'+(p.ep||0)+'"></label></div>'
+      :'<label>Minuto en que van (mm o hh:mm:ss)<input data-d="pos" data-t="hms" value="'+hms(d.pos||0)+'"></label>')
+    :st==='seen'
+    ?'<div class="box"><label>Fecha en que la vieron<input type="date" data-d="seenDate" value="'+esc(d.seenDate||'')+'"'+(d.unk?' disabled':'')+'></label><label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" style="width:auto" data-d="unk" data-t="chk"'+(d.unk?' checked':'')+'> No recordamos</label></div>'
+      +['b','a'].map(w=>'<div class="box"><b style="color:var(--'+w+')">'+esc(nm(w))+'</b><div>'+[1,2,3,4,5].map(n=>'<button class="star '+((d.rating&&d.rating[w]||0)>=n?'on':'')+'" data-a="fstar" data-v="'+w+':'+n+'" aria-label="'+n+' estrellas">★</button>').join('')+'</div><textarea data-d="comment.'+w+'" placeholder="Comentario de '+esc(nm(w))+'">'+esc(d.comment&&d.comment[w]||'')+'</textarea></div>').join('')
+    :'';
   modal('<div class="sp"><h2>'+(d.id?'Editar título':'Nuevo título')+'</h2><button class="x" data-a="close" aria-label="Cerrar">×</button></div><div class="f mt">'
   +'<div style="max-width:130px">'+poster(d)+'</div>'
   +'<div class="two"><label>URL de portada<input data-d="cover" value="'+esc(d.cover&&!d.cover.startsWith('data:')?d.cover:'')+'" placeholder="https://…"></label><label>O sube una imagen<input type="file" accept="image/*" data-cover></label></div>'
   +'<label>Título<input data-d="title" value="'+esc(d.title)+'"></label>'
   +'<div class="two"><label>Tipo<select data-d="type"><option value="movie"'+(d.type==='movie'?' selected':'')+'>Película</option><option value="series"'+(d.type==='series'?' selected':'')+'>Serie</option></select></label><label>Año<input type="number" data-d="year" data-n value="'+(d.year||'')+'"></label></div>'
   +'<div class="two"><label>'+(d.type==='series'?'Minutos por capítulo':'Duración (minutos)')+'<input type="number" data-d="dur" data-n value="'+(d.dur||'')+'"></label><label>Metacritic (0 a 100)<input type="number" min="0" max="100" data-d="meta" data-n value="'+(d.meta||'')+'" placeholder="Editable a mano"></label></div>'
+  +(!d.meta&&d.metaNote?'<p class="sm">'+esc(d.metaNote)+'</p>':'')
   +(d.type==='series'?'<div class="two"><label>Temporadas<input type="number" data-d="seasons" data-n value="'+(d.seasons||'')+'"></label><label>Capítulos en total<input type="number" data-d="epsTotal" data-n value="'+(d.epsTotal||'')+'"></label></div>':'')
   +'<label>Plataforma<input data-d="plat" value="'+esc(d.plat||'')+'" placeholder="Netflix, Max, Disney…"></label>'
+  +(hint.length?'<div class="chips"><span class="sm">Detectado en '+esc(S.cfg.region||'CL')+':</span>'+hint.map(b=>'<button class="chip" data-a="fplat" data-v="'+esc(b.l)+'">'+esc(b.l)+'</button>').join('')+'</div>':'')
   +'<div><span class="sm">Etiquetas</span><div class="chips">'+tags.map(t=>'<button class="chip '+((d.tags||[]).includes(t)?'on':'')+'" data-a="ftag" data-v="'+esc(t)+'">'+esc(t)+'</button>').join('')+'</div><input data-newtag placeholder="Otra etiqueta y Enter"></div>'
-  +'<div><span class="sm">¿Quién quería verla?</span><div class="seg">'+['b','a','both'].map(w=>'<button data-a="fwho" data-v="'+w+'" class="'+(d.who===w?'on':'')+'" style="'+(d.who===w?'background:'+whoBg(w):'')+'">'+whoTxt(w)+'</button>').join('')+'</div></div>'
+  +'<div><span class="sm">Estado</span><div class="seg">'+[['pending','Pendiente'],['progress','En curso'],['seen','Visto']].map(s=>'<button data-a="fst" data-v="'+s[0]+'" style="'+on(st===s[0])+'">'+s[1]+'</button>').join('')+'</div></div>'
+  +'<div><span class="sm">'+(st==='pending'?'¿Quién quería verla?':st==='progress'?'¿Quién la ve?':'¿Quién la vio?')+'</span><div class="seg">'+['b','a','both'].map(w=>'<button data-a="fwho" data-v="'+w+'" style="'+on(d.who===w,whoBg(w))+'">'+whoTxt(w)+'</button>').join('')+'</div></div>'
+  +sec
   +'<button data-a="fsave" style="background:var(--tx);color:var(--bg)">Guardar título</button></div>');
 }
 function stars(it,w){return [1,2,3,4,5].map(n=>'<button class="star '+((it.rating?.[w]||0)>=n?'on':'')+'" data-a="star" data-id="'+it.id+'" data-v="'+w+':'+n+'" aria-label="'+n+' estrellas">★</button>').join('')}
@@ -397,7 +428,7 @@ function detail(id,keep){
 function cfgModal(){const c=S.cfg;modal('<div class="sp"><h2>Ajustes de pareja</h2><button class="x" data-a="close" aria-label="Cerrar">×</button></div><div class="f mt">'
   +'<div class="two"><label>Nombre (azul)<input data-c="na" value="'+esc(c.na)+'"></label><label>Color<input type="color" data-c="ca" value="'+c.ca+'"></label><label>Nombre (rosa)<input data-c="nb" value="'+esc(c.nb)+'"></label><label>Color<input type="color" data-c="cb" value="'+c.cb+'"></label></div>'
   +'<label>Clave de TMDB (autocompleta portada, duración y géneros)<input data-c="tmdb" value="'+esc(c.tmdb)+'"></label><label>Clave de OMDb (trae el Metascore)<input data-c="omdb" value="'+esc(c.omdb)+'"></label>'
-  +'<label>País para las plataformas (2 letras, por defecto CL)<input data-c="region" maxlength="2" value="'+esc(c.region||'CL')+'"></label><div><span class="sm">Suscripciones que tenemos activas (se comparten entre los dos)</span><div class="chips">'+BR.map(b=>'<label style="display:flex;gap:6px;align-items:center;font-size:13px;color:var(--tx)"><input type="checkbox" style="width:auto" data-sub="'+b[0]+'"'+((c.subs||[]).includes(b[0])?' checked':'')+'>'+b[1]+'</label>').join('')+'</div></div><button data-a="complete">Completar portadas y datos (TMDB)</button><button data-a="provs">Actualizar plataformas</button><button data-a="roomreset">Cambiar código de pareja</button><p class="sm">Sin claves, la búsqueda usa un catálogo de ejemplo y todo se puede completar a mano. Las claves se guardan solo en este navegador.</p></div>')}
+  +'<label>País para las plataformas (2 letras, por defecto CL)<input data-c="region" maxlength="2" value="'+esc(c.region||'CL')+'"></label><div><span class="sm">Suscripciones que tenemos activas (se comparten entre los dos)</span><div class="chips">'+BR.map(b=>'<label style="display:flex;gap:6px;align-items:center;font-size:13px;color:var(--tx)"><input type="checkbox" style="width:auto" data-sub="'+b[0]+'"'+((c.subs||[]).includes(b[0])?' checked':'')+'>'+b[1]+'</label>').join('')+'</div></div><button data-a="complete">Completar portadas y datos (TMDB)</button><button data-a="updmeta">Actualizar Metacritic (OMDb)</button><button data-a="provs">Actualizar plataformas</button><button data-a="roomreset">Cambiar código de pareja</button><p class="sm">Sin claves, la búsqueda usa un catálogo de ejemplo y todo se puede completar a mano. Las claves se guardan solo en este navegador.</p></div>')}
 
 /* ============ Acciones ============ */
 const A={
@@ -408,12 +439,20 @@ const A={
   open:id=>detail(id),close,
   add:()=>{ui.draft={type:'movie',tags:[],who:'both',status:'pending'};ui.mode='form';form()},
   manual:(i,v)=>{ui.draft={title:v,type:'movie',tags:[],who:'both',status:'pending'};$('#res').hidden=true;$('#q').value='';ui.mode='form';form()},
-  pick:async(i,v)=>{const r=await Prov.detail({...ui.results[+v]});if(r.metaNote)toast(r.metaNote);ui.draft={tags:[],who:'both',status:'pending',...r};$('#res').hidden=true;$('#q').value='';ui.mode='form';form()},
+  pick:async(i,v)=>{const x=ui.results[+v];$('#res').innerHTML='<p class="sm" style="padding:12px">Cargando datos de «'+esc(x.title)+'»…</p>';
+    const r=await Prov.detail({...x});if(r.metaNote)toast(r.metaNote);
+    ui.draft={tags:[],who:'both',status:'pending',...r};$('#res').hidden=true;$('#q').value='';ui.mode='form';form()},
+  fst:(i,v)=>{const d=ui.draft;d.status=v;if(v==='seen'&&!d.seenDate&&!d.unk)d.seenDate=iso(new Date());if(v==='progress'&&!d.prog)d.prog={season:1,ep:0};form()},
+  fstar:(i,v)=>{const[w,n]=v.split(':'),d=ui.draft;d.rating=d.rating||{};d.rating[w]=d.rating[w]===+n?0:+n;form()},
+  fplat:(i,v)=>{ui.draft.plat=v;form()},
   ftag:(i,v)=>{const t=ui.draft.tags=ui.draft.tags||[];const k=t.indexOf(v);k<0?t.push(v):t.splice(k,1);form()},
   fwho:(i,v)=>{ui.draft.who=v;form()},
-  fsave:()=>{const d=ui.draft;if(!d.title?.trim())return toast('Falta el título');
+  fsave:()=>{const d=ui.draft;if(!d.title||!d.title.trim())return toast('Falta el título');
+    if(!d.id&&S.items.some(i=>norm(i.title)===norm(d.title)&&(!i.year||!d.year||+i.year===+d.year))&&!confirm('Ya hay un título con ese nombre en el catálogo. ¿Agregarlo igual?'))return;
+    if(d.status==='seen'&&!d.unk&&!d.seenDate)d.seenDate=iso(new Date());
+    if(d.status==='progress'&&d.type==='series')d.prog={season:1,ep:0,...(d.prog||{})};
     if(d.id){Object.assign(get(d.id),d)}else{S.items.push({id:uid(),rating:{},comment:{},prog:{},...d,title:d.title.trim()})}
-    save();const id=d.id;close();apply();toast('Guardado')},
+    save();close();apply();toast('Guardado y sincronizado')},
   edit:id=>{ui.draft=structuredClone(get(id));ui.mode='form';form()},
   del:id=>{if(confirm('¿Eliminar este título del catálogo?')){S.items=S.items.filter(i=>i.id!==id);save();close();apply()}},
   setst:(id,v)=>{const it=get(id);it.status=v;if(v==='seen'&&!it.seenDate&&!it.unk)it.seenDate=iso(new Date());save();apply();detail(id,true)},
@@ -422,7 +461,7 @@ const A={
   day:(i,v)=>{ui.day=ui.day===v?null:v;apply()},
   spin:()=>{const pool=rlPool();if(!pool.length)return toast('No hay pendientes con esos filtros');let n=0;const tick=()=>{ui.rl.pick=pool[Math.floor(Math.random()*pool.length)].id;apply();n++;if(n<16)setTimeout(tick,60+n*14)};tick()},
   rlgo:(id,v)=>{const it=get(id);it.status=v;if(v==='seen')it.seenDate=iso(new Date());save();ui.rl.pick=null;apply();toast(v==='seen'?'Pasó a vistos':'Pasó a en curso')},
-  cfg:cfgModal,provs:()=>refreshProvs(),provone:async id=>{const it=get(id);toast('Buscando plataformas…');if(await loadProv(it)){save();detail(id,true)}else toast('No se pudo obtener: revisa la clave de TMDB')},watch:id=>{const it=get(id),p=it.prov,R=(S.cfg.region||'CL').toLowerCase();window.open((p&&p.link)||('https://www.justwatch.com/'+R+'/buscar?q='+encodeURIComponent(it.title)),'_blank','noopener')},cqx:()=>{ui.q='';apply();$('#cq')&&$('#cq').focus()},complete:()=>complete(),
+  cfg:cfgModal,updmeta:()=>updateMeta(),mstop:()=>{metaStop=true},provs:()=>refreshProvs(),provone:async id=>{const it=get(id);toast('Buscando plataformas…');if(await loadProv(it)){save();detail(id,true)}else toast('No se pudo obtener: revisa la clave de TMDB')},watch:id=>{const it=get(id),p=it.prov,R=(S.cfg.region||'CL').toLowerCase();window.open((p&&p.link)||('https://www.justwatch.com/'+R+'/buscar?q='+encodeURIComponent(it.title)),'_blank','noopener')},cqx:()=>{ui.q='';apply();$('#cq')&&$('#cq').focus()},complete:()=>complete(),
   roomreset:()=>{try{localStorage.removeItem('cine-room')}catch(e){}location.reload()},
   demo:()=>{DEMO.slice(0,8).forEach((d,i)=>S.items.push({id:uid(),title:d[0],type:d[1],year:d[2],dur:d[3],tags:d[4],meta:d[5],seasons:d[6]||0,epsTotal:d[7]||0,cover:'',who:['both','b','a'][i%3],status:'pending',rating:{},comment:{},prog:{}}));save();apply()}
 };
@@ -437,7 +476,7 @@ document.addEventListener('change',e=>{
   if(ds.sub){const a=S.cfg.subs=S.cfg.subs||[],k=a.indexOf(ds.sub);t.checked?(k<0&&a.push(ds.sub)):(k>=0&&a.splice(k,1));save();apply();return}
   if(ds.rl){ui.rl[ds.rl]=t.value;ui.rl.pick=null;apply();return}
   if(ds.c){S.cfg[ds.c]=ds.c==='region'?(t.value.trim().toUpperCase().slice(0,2)||'CL'):t.value;save();applyCfg();if(ds.c[0]!=='t'&&ds.c[0]!=='o')apply();return}
-  if(ds.d){ui.draft[ds.d]=ds.n!==undefined?(+t.value||0):t.value;if(ds.d==='type')form();return}
+  if(ds.d){let v=t.value;if(ds.n!==undefined)v=+v||0;else if(ds.t==='hms')v=unhms(v);else if(ds.t==='chk')v=t.checked;setPath(ui.draft,ds.d,v);if(ds.d==='type'||ds.t==='chk')form();return}
   if(ds.cover!==undefined&&t.files[0]){const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),s=Math.min(1,400/im.width);c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);ui.draft.cover=c.toDataURL('image/jpeg',.8);form()};im.src=r.result};r.readAsDataURL(t.files[0]);return}
   if(ds.k){const it=get(ds.id);if(!it)return;let v=t.value;
     if(ds.t==='n')v=+v||0;else if(ds.t==='hms')v=unhms(v);else if(ds.t==='chk')v=t.checked;else if(ds.t==='list')v=String(v).split(/[^0-9]+/).map(Number).filter(n=>n>0);
@@ -453,6 +492,39 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.new
 
 /* ============ Lista inicial e importación ============
    Formato: estado (P pendiente, C en curso, V visto) | tipo (m película, s serie) | título | plataforma | temporada,capítulo */
+async function imdbOf(it){
+  if(it.imdb)return it.imdb;
+  const k=S.cfg.tmdb;if(!k||!it.tmdb||!it.mt)return '';
+  try{const d=await tm(it.mt+'/'+it.tmdb+'/external_ids');return d.imdb_id||''}catch(e){return ''}
+}
+let metaStop=false;
+async function updateMeta(){
+  if(!S.cfg.omdb)return toast('Falta la clave de OMDb: pégala en Ajustes');
+  const isNA=n=>/N\/A/.test(n||'');
+  const todo=S.items.filter(i=>!i.meta),ids=todo.filter(i=>!isNA(i.metaNote)).map(i=>i.id),skipped=todo.length-ids.length;
+  if(!ids.length)return toast(todo.length?'Los '+todo.length+' que faltan ya figuran como N/A en OMDb: escríbelos a mano':'Todos los títulos ya tienen Metascore');
+  metaStop=false;let n=0,ok=0,na=0,nf=0,fatal='';
+  const show=()=>{const e=$('#mprog');if(e)e.textContent='Revisados '+n+' de '+ids.length+' · actualizados '+ok+' · sin puntaje (N/A) '+na+' · no encontrados '+nf};
+  modal('<h2>Actualizando Metacritic</h2><p class="mt" id="mprog"></p><p class="sm">Hace una pausa entre consultas para cuidar el límite de OMDb. Puedes cerrar esta ventana: sigue trabajando.</p><button data-a="mstop">Detener</button>');show();
+  for(const id of ids){
+    if(metaStop)break;
+    const it=get(id);if(!it||it.meta)continue;
+    const g=await getMeta(await imdbOf(it),it.otitle||it.title,it.year,it.type);
+    if(g.meta){it.meta=g.meta;it.metaNote='';if(g.imdb)it.imdb=g.imdb;ok++}
+    else if(/^Falta|clave|límite|sin conexión/.test(g.note||'')){fatal=g.note;break}
+    else{it.metaNote=g.note;isNA(g.note)?na++:nf++}
+    n++;show();
+    if(n%10===0)save();
+    await new Promise(r=>setTimeout(r,350));
+  }
+  save();apply();
+  const left=ids.length-n;
+  modal('<div class="sp"><h2>Metacritic: resultado</h2><button class="x" data-a="close" aria-label="Cerrar">×</button></div>'
+    +(fatal?'<p class="mt"><b>Se detuvo:</b> '+esc(fatal)+'.</p>':metaStop?'<p class="mt"><b>Detenido.</b></p>':'')
+    +'<ul><li>'+ok+' actualizados con su Metascore</li><li>'+na+' vinieron como N/A (OMDb no tiene puntaje)</li><li>'+nf+' no encontrados en OMDb</li>'
+    +(left>0?'<li>'+left+' quedaron sin revisar</li>':'')+(skipped?'<li>'+skipped+' omitidos porque ya figuraban como N/A</li>':'')+'</ul>'
+    +'<p class="sm">Para los que no tienen puntaje, puedes escribirlo a mano en la ficha del título (campo Metacritic).</p>');
+}
 async function complete(){
   if(!S.cfg.tmdb)return toast('Primero pega tu clave de TMDB en Ajustes');
   close();
@@ -471,7 +543,7 @@ async function complete(){
         if(!it.seasons&&d.seasons)it.seasons=d.seasons;
         if(!it.epsTotal&&d.epsTotal)it.epsTotal=d.epsTotal;
         if(!(it.sEps||[]).length&&(d.sEps||[]).length)it.sEps=d.sEps;
-        if(d.prov)it.prov=d.prov;if(!it.tmdb&&m.tmdb){it.tmdb=m.tmdb;it.mt=m.mt}
+        if(d.prov)it.prov=d.prov;if(!it.imdb&&d.imdb)it.imdb=d.imdb;if(!it.tmdb&&m.tmdb){it.tmdb=m.tmdb;it.mt=m.mt}
         if(!it.meta){if(d.meta){it.meta=d.meta;it.metaNote='';got++}else{it.metaNote=d.metaNote||'';const k=d.metaNote||'sin motivo';notes[k]=(notes[k]||0)+1}}
       }else{it.metaNote='TMDB no encontró el título';notes[it.metaNote]=(notes[it.metaNote]||0)+1}
     }catch(e){}
