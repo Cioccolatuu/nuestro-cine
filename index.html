@@ -188,7 +188,7 @@ function pct(it){
 function card(it){
   const a=avg(it);
   return '<button class="card" data-a="open" data-id="'+it.id+'"><div class="bar" style="background:'+whoBg(it.who)+'"></div>'+poster(it)
-  +'<div class="in"><b>'+esc(it.title)+'</b><span class="sm">'+(it.type==='series'?'Serie':'Película')+(it.year?' · '+it.year:'')+(it.dur?' · '+dur(it.dur):'')+'</span>'
+  +'<div class="in"><b>'+esc(it.title)+'</b><span class="sm">'+(it.type==='series'?'Serie':'Película')+(it.year?' · '+it.year:'')+(it.dur?' · '+dur(it.dur):'')+(it.plat?' · '+esc(it.plat):'')+'</span>'
   +'<span class="sm">'+(it.meta?'Metacritic '+it.meta:'Sin Metacritic')+(a?' · ★ '+a.toFixed(1):'')+'</span>'
   +(it.status==='progress'?'<div class="prog"><div style="width:'+pct(it)+'%"></div></div>':'')
   +'<span>'+(it.tags||[]).slice(0,3).map(t=>'<span class="tg">'+esc(t)+'</span> ').join('')+'</span></div></button>';
@@ -258,6 +258,7 @@ function form(){
   +'<div class="two"><label>Tipo<select data-d="type"><option value="movie"'+(d.type==='movie'?' selected':'')+'>Película</option><option value="series"'+(d.type==='series'?' selected':'')+'>Serie</option></select></label><label>Año<input type="number" data-d="year" data-n value="'+(d.year||'')+'"></label></div>'
   +'<div class="two"><label>'+(d.type==='series'?'Minutos por capítulo':'Duración (minutos)')+'<input type="number" data-d="dur" data-n value="'+(d.dur||'')+'"></label><label>Metacritic (0 a 100)<input type="number" min="0" max="100" data-d="meta" data-n value="'+(d.meta||'')+'" placeholder="Editable a mano"></label></div>'
   +(d.type==='series'?'<div class="two"><label>Temporadas<input type="number" data-d="seasons" data-n value="'+(d.seasons||'')+'"></label><label>Capítulos en total<input type="number" data-d="epsTotal" data-n value="'+(d.epsTotal||'')+'"></label></div>':'')
+  +'<label>Plataforma<input data-d="plat" value="'+esc(d.plat||'')+'" placeholder="Netflix, Max, Disney…"></label>'
   +'<div><span class="sm">Etiquetas</span><div class="chips">'+tags.map(t=>'<button class="chip '+((d.tags||[]).includes(t)?'on':'')+'" data-a="ftag" data-v="'+esc(t)+'">'+esc(t)+'</button>').join('')+'</div><input data-newtag placeholder="Otra etiqueta y Enter"></div>'
   +'<div><span class="sm">¿Quién quería verla?</span><div class="seg">'+['b','a','both'].map(w=>'<button data-a="fwho" data-v="'+w+'" class="'+(d.who===w?'on':'')+'" style="'+(d.who===w?'background:'+whoBg(w):'')+'">'+whoTxt(w)+'</button>').join('')+'</div></div>'
   +'<button data-a="fsave" style="background:var(--tx);color:var(--bg)">Guardar título</button></div>');
@@ -269,7 +270,7 @@ function detail(id,keep){
   const inp=(k,v,t,extra)=>'<input data-id="'+id+'" data-k="'+k+'" '+(t?'data-t="'+t+'"':'')+' value="'+esc(v)+'" '+(extra||'')+'>';
   modal('<div class="sp"><span></span><button class="x" data-a="close" aria-label="Cerrar">×</button></div><div style="display:flex;gap:14px"><div style="width:120px;flex:none">'+poster(it)+'</div><div><h2>'+esc(it.title)+'</h2>'
   +'<p class="sm">'+(it.type==='series'?'Serie':'Película')+(it.year?' · '+it.year:'')+(it.dur?' · '+dur(it.dur):'')+(it.seasons?' · '+pl(it.seasons,'temporada'):'')+'</p>'
-  +'<p class="sm">Metacritic: '+(it.meta||'sin dato')+'</p><span class="tg" style="background:'+whoBg(it.who)+';color:#fff;border:0">'+whoTxt(it.who)+'</span>'
+  +'<p class="sm">Metacritic: '+(it.meta||'sin dato')+(it.plat?' · '+esc(it.plat):'')+'</p><span class="tg" style="background:'+whoBg(it.who)+';color:#fff;border:0">'+whoTxt(it.who)+'</span>'
   +'<div class="chips">'+(it.tags||[]).map(t=>'<button class="chip" data-a="tagjump" data-v="'+esc(t)+'">'+esc(t)+'</button>').join('')+'</div></div></div>'
   +'<div class="seg mt">'+[['pending','Pendiente'],['progress','En curso'],['seen','Visto']].map(s=>'<button data-a="setst" data-id="'+id+'" data-v="'+s[0]+'" class="'+(it.status===s[0]?'on':'')+'" style="'+(it.status===s[0]?'background:var(--tx);color:var(--bg)':'')+'">'+s[1]+'</button>').join('')+'</div>'
   +(it.status==='progress'?'<div class="box mt"><b>'+esc(remain(it))+'</b><div class="prog"><div style="width:'+pct(it)+'%"></div></div>'
@@ -285,7 +286,7 @@ function detail(id,keep){
 function cfgModal(){const c=S.cfg;modal('<div class="sp"><h2>Ajustes de pareja</h2><button class="x" data-a="close" aria-label="Cerrar">×</button></div><div class="f mt">'
   +'<div class="two"><label>Nombre (azul)<input data-c="na" value="'+esc(c.na)+'"></label><label>Color<input type="color" data-c="ca" value="'+c.ca+'"></label><label>Nombre (rosa)<input data-c="nb" value="'+esc(c.nb)+'"></label><label>Color<input type="color" data-c="cb" value="'+c.cb+'"></label></div>'
   +'<label>Clave de TMDB (autocompleta portada, duración y géneros)<input data-c="tmdb" value="'+esc(c.tmdb)+'"></label><label>Clave de OMDb (trae el Metascore)<input data-c="omdb" value="'+esc(c.omdb)+'"></label>'
-  +'<button data-a="roomreset">Cambiar código de pareja</button><p class="sm">Sin claves, la búsqueda usa un catálogo de ejemplo y todo se puede completar a mano. Las claves se guardan solo en este navegador.</p></div>')}
+  +'<button data-a="seed">Importar nuestra lista inicial</button><button data-a="complete">Completar portadas y datos (TMDB)</button><button data-a="roomreset">Cambiar código de pareja</button><p class="sm">Sin claves, la búsqueda usa un catálogo de ejemplo y todo se puede completar a mano. Las claves se guardan solo en este navegador.</p></div>')}
 
 /* ============ Acciones ============ */
 const A={
@@ -310,7 +311,7 @@ const A={
   day:(i,v)=>{ui.day=ui.day===v?null:v;apply()},
   spin:()=>{const pool=rlPool();if(!pool.length)return toast('No hay pendientes con esos filtros');let n=0;const tick=()=>{ui.rl.pick=pool[Math.floor(Math.random()*pool.length)].id;apply();n++;if(n<16)setTimeout(tick,60+n*14)};tick()},
   rlgo:(id,v)=>{const it=get(id);it.status=v;if(v==='seen')it.seenDate=iso(new Date());save();ui.rl.pick=null;apply();toast(v==='seen'?'Pasó a vistos':'Pasó a en curso')},
-  cfg:cfgModal,
+  cfg:cfgModal,seed:()=>seed(),complete:()=>complete(),
   roomreset:()=>{try{localStorage.removeItem('cine-room')}catch(e){}location.reload()},
   demo:()=>{DEMO.slice(0,8).forEach((d,i)=>S.items.push({id:uid(),title:d[0],type:d[1],year:d[2],dur:d[3],tags:d[4],meta:d[5],seasons:d[6]||0,epsTotal:d[7]||0,cover:'',who:['both','b','a'][i%3],status:'pending',rating:{},comment:{},prog:{}}));save();apply()}
 };
@@ -331,6 +332,151 @@ document.addEventListener('change',e=>{
     setPath(it,ds.k,v);save();apply();if(ds.r)detail(ds.id,true)}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.newtag!==undefined){const v=e.target.value.trim();if(v){ui.draft.tags=ui.draft.tags||[];if(!ui.draft.tags.includes(v))ui.draft.tags.push(v);form()}}if(e.key==='Escape')close()});
+
+/* ============ Lista inicial e importación ============
+   Formato: estado (P pendiente, C en curso, V visto) | tipo (m película, s serie) | título | plataforma | temporada,capítulo */
+const SEED=`P|s|Game of Thrones|HBO
+P|s|Gen V|Prime Video
+P|m|Love, Rosie|Disney
+P|m|Toy Story|Disney
+P|s|South Park
+P|m|500 días con Summer|Disney
+P|m|Shrek|HBO
+P|m|Más allá de ti|HBO
+P|m|The Lego Movie|HBO
+P|m|The Lego Movie 2|HBO
+P|m|Ready Player One|HBO
+P|m|La familia Mitchell vs. las máquinas|Netflix
+P|s|Seishun Buta Yarou wa Bunny Girl Senpai no Yume wo Minai|Netflix
+P|m|El hoyo|Netflix
+P|s|The 8 Show|Netflix
+P|m|Cars
+P|m|Cars 2
+P|m|Cars 3
+P|m|Cars 4
+P|s|Wonder Egg Priority
+P|s|Dark|Netflix
+P|m|The Batman|Apple TV
+P|m|Mi novio es un zombie|Apple TV
+P|m|Poor Things
+P|m|El expreso polar|Amazon
+P|m|A Haunted House 2
+P|m|Miller's Girl|Prime
+P|m|Sausage Party|Prime
+P|m|Weathering with You|Prime
+P|m|Over the Sky|Prime
+P|m|Fall|Prime
+P|m|Como si fuera la primera vez|Max
+P|m|Scream 2
+P|s|Supernatural
+P|m|El joven manos de tijera|Prime
+P|m|It
+P|m|It: Capítulo 2
+P|s|Smiling Friends
+P|s|El Eternauta
+P|s|Death Note
+P|m|Deadpool & Wolverine|Disney
+P|m|Zootopia 2
+P|m|Five Nights at Freddy's
+C|s|Rick and Morty||1,6
+C|s|Gravity Falls||1,7
+C|s|Friends|HBO
+C|s|The Walking Dead: Daryl Dixon
+C|s|The Walking Dead: Dead City
+C|s|Percy Jackson y los dioses del Olimpo||2,0
+C|s|Arcane||2,0
+V|m|Patos
+V|s|Breaking Bad
+V|m|Deadpool
+V|m|Deadpool 2
+V|s|Kimetsu no Yaiba
+V|s|Hora de aventura
+V|s|Hora de aventura: Fionna y Cake
+V|m|Lego Batman: la película
+V|m|Ted
+V|m|Ted 2
+V|m|Los juegos del hambre
+V|m|Los juegos del hambre: En llamas
+V|m|Los juegos del hambre: Sinsajo - Parte 1
+V|m|Los juegos del hambre: Sinsajo - Parte 2
+V|m|Los juegos del hambre: La balada de pájaros cantores y serpientes
+V|s|Más allá del jardín
+V|m|Intensamente 2
+V|m|A Haunted House
+V|m|Your Name
+V|m|Immaculate
+V|m|La falla de San Andrés
+V|m|El extraño mundo de Jack
+V|m|Scream
+V|m|Scary Movie
+V|m|Venom: El último baile
+V|s|Los juegos del calamar
+V|s|Beast Games
+V|m|El origen de los guardianes
+V|m|Norbit
+V|s|The Walking Dead
+V|s|The Walking Dead: The Ones Who Live
+V|m|Cómo entrenar a tu dragón
+V|m|Cómo entrenar a tu dragón 2
+V|m|Cómo entrenar a tu dragón 3
+V|m|Halloween (1978)
+V|m|Halloween (2018)
+V|m|Halloween Kills
+V|m|Halloween Ends
+V|s|Dan Da Dan
+V|m|Destino final
+V|m|Destino final 2
+V|m|Destino final 3
+V|m|Destino final 4
+V|m|Destino final 5
+V|m|Destino final 6: Lazos de sangre
+V|m|Five Nights at Freddy's 2
+V|m|La sociedad de la nieve
+V|m|Hachiko
+V|m|Harry Potter y la piedra filosofal
+V|m|Chainsaw Man: La película - Reze
+V|m|Frankenstein
+V|m|Coraline
+V|s|The Boys
+V|m|Thor: Ragnarok
+V|s|Viernes 13: la serie
+V|m|Hoppers
+V|m|Toy Story 5`;
+function seed(){
+  const have=new Set(S.items.map(i=>norm(i.title)));let n=0;
+  SEED.split('\n').forEach(l=>{
+    const[st,ty,title,plat,pg]=l.split('|');
+    if(!title||have.has(norm(title)))return;
+    const it={id:uid(),title,type:ty==='s'?'series':'movie',plat:plat||'',who:'both',status:{P:'pending',C:'progress',V:'seen'}[st],tags:[],cover:'',rating:{},comment:{},prog:{}};
+    if(st==='V')it.unk=true;
+    if(pg){const[a,b]=pg.split(',');it.prog={season:+a,ep:+b}}
+    S.items.push(it);have.add(norm(title));n++;
+  });
+  close();save();apply();toast(n+' títulos importados');
+}
+async function complete(){
+  if(!S.cfg.tmdb)return toast('Primero pega tu clave de TMDB en Ajustes');
+  close();
+  const L=S.items.filter(i=>!i.cover||!i.dur||!(i.tags||[]).length);let n=0;
+  for(const it of L){
+    try{
+      const r=await Prov.search(it.title),m=r.find(x=>x.type===it.type)||r[0];
+      if(m){
+        const d=await Prov.detail({...m});
+        if(!it.cover&&d.cover)it.cover=d.cover;
+        if(!it.dur&&d.dur)it.dur=d.dur;
+        if(!(it.tags||[]).length&&d.tags)it.tags=d.tags;
+        if(!it.meta&&d.meta)it.meta=d.meta;
+        if(!it.year&&d.year)it.year=+d.year;
+        if(!it.seasons&&d.seasons)it.seasons=d.seasons;
+        if(!it.epsTotal&&d.epsTotal)it.epsTotal=d.epsTotal;
+      }
+    }catch(e){}
+    if(++n%10===0){save();apply();toast('Completando '+n+' de '+L.length)}
+    await new Promise(r=>setTimeout(r,200));
+  }
+  save();apply();toast('Listo: '+n+' títulos revisados');
+}
 
 /* ============ Nube (Supabase) ============
    1) Pega aquí la URL y la anon key de tu proyecto. 2) El código de pareja se pide al abrir la app y no va en el archivo. */
