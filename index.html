@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nuestro Cine</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=DM+Serif+Display&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.min.js"></script>
+<style>
+:root{--bg:#f7f4f8;--sf:#fff;--tx:#241f2e;--mu:#7b7488;--bd:#e6dfec;--a:#3b82f6;--b:#ec4899;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15121b;--sf:#1f1b29;--tx:#f1edf7;--mu:#a199b1;--bd:#352f43}}
+:root[data-theme="dark"]{--bg:#15121b;--sf:#1f1b29;--tx:#f1edf7;--mu:#a199b1;--bd:#352f43}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 'DM Sans',system-ui,sans-serif}
+h1,h2,h3{font-family:'DM Serif Display',Georgia,serif;font-weight:400;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--bd);background:var(--sf);border-radius:10px;padding:8px 12px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+input,select,textarea{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:8px 10px;width:100%}
+textarea{min-height:64px;resize:vertical}
+.wrap{max-width:1000px;margin:0 auto;padding:16px}
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header h1{font-size:30px;flex:1;min-width:150px}
+.pill{font-size:12px;color:var(--mu);display:flex;align-items:center;gap:6px}
+.pill i{width:8px;height:8px;border-radius:50%;background:#22c55e;display:inline-block}
+.search{position:relative;margin:14px 0 6px}
+.search input{padding-left:38px;height:44px;border-radius:14px}
+.search svg{position:absolute;left:12px;top:12px;width:20px;height:20px;stroke:var(--mu);fill:none;stroke-width:2}
+.res{position:absolute;left:0;right:0;top:50px;background:var(--sf);border:1px solid var(--bd);border-radius:14px;z-index:20;max-height:60vh;overflow:auto;box-shadow:0 10px 30px #0003}
+.res button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--bd);border-radius:0;background:none}
+.res .po{width:36px;flex:none;border-radius:6px}
+.tabs{display:flex;gap:6px;margin:12px 0;overflow-x:auto}
+.tabs button{border-radius:999px;white-space:nowrap}
+.tabs button.on,.chip.on{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.chip{border-radius:999px;padding:4px 11px;font-size:13px;white-space:nowrap}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:14px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;text-align:left;padding:0}
+.card .bar{height:5px}
+.card .in{padding:8px 10px 10px;display:flex;flex-direction:column;gap:3px}
+.card b{font-weight:700;line-height:1.2}
+.sm{font-size:12.5px;color:var(--mu)}
+.po{aspect-ratio:2/3;position:relative;overflow:hidden;display:flex;align-items:flex-end;padding:8px;color:#fff;font-family:'DM Serif Display',serif;font-size:17px;line-height:1.1;background-size:cover}
+.po img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tg{font-size:11.5px;padding:1px 8px;border:1px solid var(--bd);border-radius:999px;color:var(--mu);background:none}
+.box{background:var(--sf);border:1px solid var(--bd);border-radius:16px;padding:14px;margin-bottom:14px}
+.alert{border:2px solid var(--b);border-image:linear-gradient(90deg,var(--a),var(--b)) 1}
+.row{display:flex;gap:12px;overflow-x:auto;padding-bottom:4px}
+.row>*{flex:none;width:260px}
+.prog{height:7px;background:var(--bd);border-radius:9px;overflow:hidden;margin:6px 0}
+.prog>div{height:100%;background:linear-gradient(90deg,var(--a),var(--b))}
+.top5 div{display:flex;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--bd)}
+.top5 em{font-style:normal;font-family:'DM Serif Display',serif;font-size:22px;width:26px;color:var(--b)}
+.fab{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:50%;font-size:28px;line-height:1;background:linear-gradient(135deg,var(--a),var(--b));color:#fff;border:0;box-shadow:0 8px 24px #0004;z-index:10}
+#modal{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;justify-content:center;z-index:50}
+#modal.on{display:flex}
+.sheet{background:var(--bg);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:16px 16px calc(24px + env(safe-area-inset-bottom,0px))}
+@media(min-width:700px){#modal{align-items:center}.sheet{border-radius:20px}}
+.f{display:grid;gap:10px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{font-size:13px;color:var(--mu);display:grid;gap:3px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{flex:1;min-width:90px}
+.seg .on{border-color:transparent;color:#fff}
+.star{border:0;background:none;font-size:26px;padding:0 2px;color:var(--bd)}
+.star.on{color:#f5b301}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal button{aspect-ratio:1;padding:0;border-radius:10px}
+.cal .h{font-size:12px;color:var(--mu);text-align:center}
+.roul{text-align:center}
+.roul .po{width:190px;margin:12px auto;border-radius:14px;box-shadow:0 14px 40px #0005}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;background:var(--tx);color:var(--bg);padding:8px 16px;border-radius:999px;z-index:99;font-size:13px}
+.mt{margin-top:10px}.sp{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.x{background:none;border:0;font-size:22px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Nuestro Cine</h1>
+    <span class="pill"><i></i><span id="sync">Sincronizado</span></span>
+    <button data-a="cfg" aria-label="Ajustes">Ajustes</button>
+  </header>
+  <div class="search">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input id="q" placeholder="Buscar una película o serie para agregar" autocomplete="off">
+    <div class="res" id="res" hidden></div>
+  </div>
+  <nav class="tabs" id="tabs"></nav>
+  <main id="app"></main>
+</div>
+<button class="fab" data-a="add" aria-label="Agregar título">+</button>
+<div id="modal"><div class="sheet" id="sheet"></div></div>
+
+<script>
+/* ============ Datos y sincronización ============
+   Sync es el único punto de contacto con el almacenamiento: para conectar Supabase o Firebase
+   reemplaza push() y llama a onRemote(cb) con el estado remoto (ver README al final de la respuesta). */
+const KEY='nuestro-cine-v1';
+const TAGS=['Terror','Romance','Acción','Zombies','Comedia','Drama','Ciencia ficción','Thriller','Animación','Fantasía'];
+const DEF={cfg:{na:'Él',nb:'Ella',ca:'#3b82f6',cb:'#ec4899',tmdb:'',omdb:''},items:[],ts:0};
+let bc=null;try{bc=new BroadcastChannel(KEY)}catch(e){}
+const Sync={
+  load(){try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&r.items)return{...DEF,...r,cfg:{...DEF.cfg,...r.cfg}}}catch(e){}return structuredClone(DEF)},
+  push(s){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){toast('No se pudo guardar en este navegador')}try{bc&&bc.postMessage(s.ts)}catch(e){}queuePush()},
+  onRemote(cb){try{bc&&(bc.onmessage=()=>cb(Sync.load()))}catch(e){}addEventListener('storage',e=>{if(e.key===KEY)cb(Sync.load())})}
+};
+let S=Sync.load();
+const ui={tab:'home',type:'all',st:'all',tag:null,who:'all',cal:new Date(),day:null,rl:{type:'all',tag:'all',who:'all',pick:null},draft:null,detail:null};
+function save(){S.ts=Date.now();Sync.push(S);$('#sync').textContent='Sincronizado '+new Date().toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'})}
+Sync.onRemote(s=>{S=s;apply();$('#sync').textContent='Actualizado desde otro dispositivo';toast('Tu pareja hizo un cambio')});
+
+/* ============ Utilidades ============ */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const get=id=>S.items.find(i=>i.id===id);
+const uid=()=>Math.random().toString(36).slice(2,10);
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const pl=(n,w)=>n+' '+w+(n===1?'':'s');
+const dur=m=>{m=Math.round(m||0);return m>=60?Math.floor(m/60)+'h '+(m%60)+'m':m+' min'};
+const hms=s=>[Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(n=>String(n).padStart(2,'0')).join(':');
+const unhms=t=>{const p=String(t).split(':').map(n=>+n||0);return p.length===3?p[0]*3600+p[1]*60+p[2]:p.length===2?p[0]*60+p[1]:p[0]*60};
+const toast=m=>{const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),2200)};
+const nm=w=>w==='a'?S.cfg.na:S.cfg.nb;
+const whoBg=w=>w==='a'?'var(--a)':w==='b'?'var(--b)':'linear-gradient(135deg,var(--b),var(--a))';
+const whoTxt=w=>w==='both'?'Los dos':'Solo '+nm(w);
+const avg=it=>{const r=[it.rating?.a,it.rating?.b].filter(Boolean);return r.length?(r.reduce((x,y)=>x+y,0)/r.length):0};
+const setPath=(o,p,v)=>{const k=p.split('.');while(k.length>1){const s=k.shift();o=o[s]??(o[s]={})}o[k[0]]=v};
+function applyCfg(){document.documentElement.style.setProperty('--a',S.cfg.ca);document.documentElement.style.setProperty('--b',S.cfg.cb)}
+
+/* ============ Búsqueda: TMDB + OMDb (con claves) o catálogo local de ejemplo ============ */
+const DEMO=[
+['Tren a Busan','movie',2016,118,['Terror','Zombies','Acción'],72],['Shaun of the Dead','movie',2004,99,['Comedia','Zombies','Terror'],76],
+['Antes del amanecer','movie',1995,101,['Romance','Drama'],77],['Mad Max: Furia en el camino','movie',2015,120,['Acción','Ciencia ficción'],90],
+['Parásitos','movie',2019,132,['Drama','Thriller'],96],['Dune','movie',2021,155,['Ciencia ficción','Drama'],74],
+['Cuestión de tiempo','movie',2013,123,['Romance','Comedia','Drama'],55],['The Last of Us','series',2023,55,['Drama','Zombies','Ciencia ficción'],84,2,16],
+['Stranger Things','series',2016,50,['Ciencia ficción','Terror','Drama'],75,5,42],['Fleabag','series',2016,27,['Comedia','Drama'],89,2,12]];
+const GMAP={'sci-fi & fantasy':'Ciencia ficción','action & adventure':'Acción','suspense':'Thriller','misterio':'Thriller'};
+const Prov={
+  async search(q){
+    const k=S.cfg.tmdb;
+    if(k){try{const r=await(await fetch('https://api.themoviedb.org/3/search/multi?api_key='+k+'&language=es-ES&query='+encodeURIComponent(q))).json();
+      return r.results.filter(x=>x.media_type!=='person').slice(0,6).map(x=>({tmdb:x.id,mt:x.media_type,title:x.title||x.name,type:x.media_type==='tv'?'series':'movie',year:(x.release_date||x.first_air_date||'').slice(0,4),cover:x.poster_path?'https://image.tmdb.org/t/p/w342'+x.poster_path:''}))}catch(e){}}
+    const n=norm(q);
+    return DEMO.filter(d=>norm(d[0]).includes(n)).slice(0,6).map(d=>({title:d[0],type:d[1],year:d[2],dur:d[3],tags:d[4],meta:d[5],seasons:d[6]||0,epsTotal:d[7]||0,cover:''}));
+  },
+  async detail(r){
+    if(!r.tmdb)return r;const k=S.cfg.tmdb;
+    try{const d=await(await fetch('https://api.themoviedb.org/3/'+r.mt+'/'+r.tmdb+'?api_key='+k+'&language=es-ES&append_to_response=external_ids')).json();
+      r.dur=d.runtime||(d.episode_run_time||[])[0]||0;
+      r.tags=(d.genres||[]).map(g=>{const n=g.name.toLowerCase();return GMAP[n]||n.charAt(0).toUpperCase()+n.slice(1)});
+      r.seasons=d.number_of_seasons||0;r.epsTotal=d.number_of_episodes||0;
+      const im=(d.external_ids||{}).imdb_id;
+      if(S.cfg.omdb&&im){const o=await(await fetch('https://www.omdbapi.com/?i='+im+'&apikey='+S.cfg.omdb)).json();if(o.Metascore&&o.Metascore!=='N/A')r.meta=+o.Metascore}
+    }catch(e){toast('Faltaron datos externos: complétalos a mano')}
+    return r;
+  }
+};
+let qt;
+$('#q').addEventListener('input',e=>{clearTimeout(qt);const q=e.target.value.trim();const box=$('#res');
+  if(q.length<2){box.hidden=true;return}
+  qt=setTimeout(async()=>{
+    const r=await Prov.search(q);ui.results=r;
+    box.innerHTML=r.map((x,i)=>'<button data-a="pick" data-v="'+i+'">'+poster({title:x.title,cover:x.cover}).replace('class="po"','class="po" style="min-height:54px"')+'<span><b>'+esc(x.title)+'</b><br><span class="sm">'+(x.type==='series'?'Serie':'Película')+(x.year?' · '+x.year:'')+'</span></span></button>').join('')
+    +'<button data-a="manual" data-v="'+esc(q)+'"><span>Agregar «<b>'+esc(q)+'</b>» a mano</span></button>';
+    box.hidden=false;
+  },300)});
+
+/* ============ Vistas ============ */
+function poster(it){
+  const h=[...(it.title||'?')].reduce((a,c)=>a+c.charCodeAt(0),0)%360;
+  return '<div class="po" style="background:linear-gradient(160deg,hsl('+h+' 55% 38%),hsl('+((h+50)%360)+' 60% 20%))"><span>'+esc(it.title)+'</span>'+(it.cover?'<img src="'+esc(it.cover)+'" alt="Portada de '+esc(it.title)+'" onerror="this.remove()">':'')+'</div>';
+}
+function remain(it){
+  if(it.type==='movie'){const l=Math.max(0,(it.dur||0)*60-(it.pos||0));return 'Quedaron en '+hms(it.pos||0)+(it.dur?' — solo les queda '+dur(l/60)+' de película':'')}
+  const p=it.prog||{};let s='Van en T'+(p.season||1)+' · cap. '+(p.ep||0);
+  if(p.epsSeason)s+='. Les quedan '+pl(Math.max(0,p.epsSeason-(p.ep||0)),'capítulo')+' para terminar la temporada';
+  if(it.epsTotal)s+='. Les quedan '+pl(Math.max(0,it.epsTotal-(p.epsSeen||0)),'capítulo')+' para terminar la serie';
+  return s;
+}
+function pct(it){
+  if(it.type==='movie')return it.dur?Math.min(100,(it.pos||0)/(it.dur*60)*100):0;
+  const p=it.prog||{};return it.epsTotal?Math.min(100,(p.epsSeen||0)/it.epsTotal*100):p.epsSeason?Math.min(100,(p.ep||0)/p.epsSeason*100):0;
+}
+function card(it){
+  const a=avg(it);
+  return '<button class="card" data-a="open" data-id="'+it.id+'"><div class="bar" style="background:'+whoBg(it.who)+'"></div>'+poster(it)
+  +'<div class="in"><b>'+esc(it.title)+'</b><span class="sm">'+(it.type==='series'?'Serie':'Película')+(it.year?' · '+it.year:'')+(it.dur?' · '+dur(it.dur):'')+'</span>'
+  +'<span class="sm">'+(it.meta?'Metacritic '+it.meta:'Sin Metacritic')+(a?' · ★ '+a.toFixed(1):'')+'</span>'
+  +(it.status==='progress'?'<div class="prog"><div style="width:'+pct(it)+'%"></div></div>':'')
+  +'<span>'+(it.tags||[]).slice(0,3).map(t=>'<span class="tg">'+esc(t)+'</span> ').join('')+'</span></div></button>';
+}
+function empty(msg){return '<div class="box"><p>'+msg+'</p><button data-a="demo">Cargar títulos de ejemplo</button></div>'}
+
+function vHome(){
+  const prog=S.items.filter(i=>i.status==='progress'),seen=S.items.filter(i=>i.status==='seen'),pend=S.items.filter(i=>i.status==='pending');
+  const cnt={};seen.forEach(i=>(i.tags||[]).forEach(t=>cnt[t]=(cnt[t]||0)+1));
+  const top=Object.entries(cnt).sort((x,y)=>y[1]-x[1]).slice(0,5);
+  if(!S.items.length)return empty('Todavía no tienen títulos. Busquen uno arriba o toquen + para agregar el primero.');
+  return (prog.length?'<section class="box alert"><h2>Nos falta terminar</h2><div class="row mt">'+prog.map(i=>'<button class="card" data-a="open" data-id="'+i.id+'" style="padding:10px;gap:4px"><b>'+esc(i.title)+'</b><span class="sm">'+esc(remain(i))+'</span><div class="prog"><div style="width:'+pct(i)+'%"></div></div></button>').join('')+'</div></section>':'')
+  +'<section class="box"><div class="sp"><h2>¿Qué vemos hoy?</h2><button data-a="tab" data-v="roulette">Ir a la ruleta</button></div><p class="sm">'+pl(pend.length,'título pendiente')+', '+pl(prog.length,'en curso')+' y '+pl(seen.length,'visto')+'.</p></section>'
+  +'<section class="box top5"><h2>Etiquetas más vistas</h2>'+(top.length?top.map((t,i)=>'<div><em>'+(i+1)+'</em><span><b><a href="#" data-a="tagjump" data-v="'+esc(t[0])+'" style="color:inherit">'+esc(t[0])+'</a></b><br><span class="sm">Han visto '+pl(t[1],'título')+' de '+esc(t[0].toLowerCase())+'</span></span></div>').join(''):'<p class="sm">Cuando marquen títulos como vistos, aquí aparece su top 5.</p>')+'</section>'
+  +(pend.length?'<h2 style="margin:6px 0 10px">Pendientes recientes</h2><div class="grid">'+pend.slice(-6).reverse().map(card).join('')+'</div>':'');
+}
+function vCat(){
+  const tags=[...new Set(S.items.flatMap(i=>i.tags||[]))].sort();
+  const seg=(k,opts)=>'<div class="chips">'+opts.map(o=>'<button class="chip '+(ui[k]===o[0]?'on':'')+'" data-a="flt" data-k="'+k+'" data-v="'+o[0]+'">'+o[1]+'</button>').join('')+'</div>';
+  let L=S.items.filter(i=>(ui.type==='all'||i.type===ui.type)&&(ui.st==='all'||i.status===ui.st)&&(ui.who==='all'||i.who===ui.who)&&(!ui.tag||(i.tags||[]).includes(ui.tag)));
+  return seg('type',[['all','Todo'],['movie','Películas'],['series','Series']])+seg('st',[['all','Todos los estados'],['pending','Pendientes'],['progress','En curso'],['seen','Vistos']])
+   +seg('who',[['all','De cualquiera'],['b','Quería '+S.cfg.nb],['a','Quería '+S.cfg.na],['both','Los dos']])
+   +'<div class="chips">'+tags.map(t=>'<button class="chip '+(ui.tag===t?'on':'')+'" data-a="tag" data-v="'+esc(t)+'">'+esc(t)+'</button>').join('')+'</div>'
+   +(L.length?'<div class="grid mt">'+L.map(card).join('')+'</div>':S.items.length?'<p class="sm mt">Nada coincide con estos filtros.</p>':empty('El catálogo está vacío.'));
+}
+function vCal(){
+  const d=ui.cal,y=d.getFullYear(),m=d.getMonth(),first=new Date(y,m,1),off=(first.getDay()+6)%7,n=new Date(y,m+1,0).getDate();
+  const seen=S.items.filter(i=>i.status==='seen'&&i.seenDate&&!i.unk);
+  let c='';for(let i=0;i<off;i++)c+='<span></span>';
+  for(let k=1;k<=n;k++){
+    const ds=iso(new Date(y,m,k)),its=seen.filter(i=>i.seenDate===ds),ws=new Set(its.map(i=>i.who));
+    const w=!its.length?'':(ws.has('both')||ws.size>1)?'both':[...ws][0];
+    c+='<button data-a="day" data-v="'+ds+'" style="'+(w?'background:'+whoBg(w)+';color:#fff;border-color:transparent;':'')+(ui.day===ds?'outline:2px solid var(--tx);':'')+'">'+k+'</button>';
+  }
+  const dayIts=ui.day?seen.filter(i=>i.seenDate===ui.day):[],unk=S.items.filter(i=>i.status==='seen'&&i.unk);
+  return '<div class="box"><div class="sp"><button data-a="month" data-v="-1">Anterior</button><h2>'+d.toLocaleDateString('es',{month:'long',year:'numeric'})+'</h2><button data-a="month" data-v="1">Siguiente</button></div>'
+   +'<div class="cal mt">'+['L','M','X','J','V','S','D'].map(x=>'<span class="h">'+x+'</span>').join('')+c+'</div>'
+   +'<p class="sm mt"><span style="color:var(--b)">●</span> '+esc(S.cfg.nb)+' · <span style="color:var(--a)">●</span> '+esc(S.cfg.na)+' · rosa y azul: los dos</p></div>'
+   +(ui.day?'<h2 style="margin-bottom:10px">'+new Date(ui.day+'T12:00').toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'})+'</h2>'+(dayIts.length?'<div class="grid">'+dayIts.map(card).join('')+'</div>':'<p class="sm">No vieron nada este día.</p>'):'<p class="sm">Toquen un día para ver qué vieron.</p>')
+   +'<h2 style="margin:18px 0 10px">No recordamos cuándo</h2>'+(unk.length?'<div class="grid">'+unk.map(card).join('')+'</div>':'<p class="sm">Aquí van los vistos sin fecha.</p>');
+}
+function rlPool(){const r=ui.rl;return S.items.filter(i=>i.status==='pending'&&(r.type==='all'||i.type===r.type)&&(r.tag==='all'||(i.tags||[]).includes(r.tag))&&(r.who==='all'||i.who===r.who||i.who==='both'&&r.who!=='all'&&false))}
+function vRoul(){
+  const r=ui.rl,tags=[...new Set(S.items.filter(i=>i.status==='pending').flatMap(i=>i.tags||[]))].sort(),pick=r.pick&&get(r.pick);
+  const sel=(k,opts)=>'<select data-rl="'+k+'">'+opts.map(o=>'<option value="'+esc(o[0])+'"'+(r[k]===o[0]?' selected':'')+'>'+esc(o[1])+'</option>').join('')+'</select>';
+  return '<div class="box roul"><h2>¿Qué vemos hoy?</h2><div class="two mt">'+sel('type',[['all','Películas y series'],['movie','Solo películas'],['series','Solo series']])
+   +sel('tag',[['all','Cualquier etiqueta']].concat(tags.map(t=>[t,t])))+'</div><div class="mt">'+sel('who',[['all','Quien sea'],['b','Quería '+S.cfg.nb],['a','Quería '+S.cfg.na],['both','Querían los dos']])+'</div>'
+   +(pick?poster(pick)+'<h3>'+esc(pick.title)+'</h3><p class="sm">'+whoTxt(pick.who)+(pick.dur?' · '+dur(pick.dur):'')+'</p>':'<p class="sm mt">'+pl(rlPool().length,'título')+' en juego.</p>')
+   +'<div class="seg mt"><button data-a="spin">'+(pick?'Volver a girar':'Girar')+'</button>'+(pick?'<button data-a="rlgo" data-id="'+pick.id+'" data-v="progress">Elegir y empezar</button><button data-a="rlgo" data-id="'+pick.id+'" data-v="seen">Ya la vimos</button>':'')+'</div></div>';
+}
+function apply(){
+  applyCfg();
+  $('#tabs').innerHTML=[['home','Inicio'],['cat','Catálogo'],['cal','Calendario'],['roulette','Ruleta']].map(t=>'<button class="'+(ui.tab===t[0]?'on':'')+'" data-a="tab" data-v="'+t[0]+'">'+t[1]+'</button>').join('');
+  $('#app').innerHTML={home:vHome,cat:vCat,cal:vCal,roulette:vRoul}[ui.tab]();
+  if(ui.detail&&get(ui.detail)&&$('#modal').classList.contains('on')&&ui.mode==='detail')detail(ui.detail,true);
+}
+
+/* ============ Modales ============ */
+function modal(h){$('#sheet').innerHTML=h;$('#modal').classList.add('on')}
+function close(){$('#modal').classList.remove('on');ui.draft=null;ui.mode=null}
+function form(){
+  const d=ui.draft,tags=[...new Set(TAGS.concat(d.tags||[]))];
+  modal('<div class="sp"><h2>'+(d.id?'Editar título':'Nuevo título')+'</h2><button class="x" data-a="close" aria-label="Cerrar">×</button></div><div class="f mt">'
+  +'<div style="max-width:130px">'+poster(d)+'</div>'
+  +'<div class="two"><label>URL de portada<input data-d="cover" value="'+esc(d.cover&&!d.cover.startsWith('data:')?d.cover:'')+'" placeholder="https://…"></label><label>O sube una imagen<input type="file" accept="image/*" data-cover></label></div>'
+  +'<label>Título<input data-d="title" value="'+esc(d.title)+'"></label>'
+  +'<div class="two"><label>Tipo<select data-d="type"><option value="movie"'+(d.type==='movie'?' selected':'')+'>Película</option><option value="series"'+(d.type==='series'?' selected':'')+'>Serie</option></select></label><label>Año<input type="number" data-d="year" data-n value="'+(d.year||'')+'"></label></div>'
+  +'<div class="two"><label>'+(d.type==='series'?'Minutos por capítulo':'Duración (minutos)')+'<input type="number" data-d="dur" data-n value="'+(d.dur||'')+'"></label><label>Metacritic (0 a 100)<input type="number" min="0" max="100" data-d="meta" data-n value="'+(d.meta||'')+'" placeholder="Editable a mano"></label></div>'
+  +(d.type==='series'?'<div class="two"><label>Temporadas<input type="number" data-d="seasons" data-n value="'+(d.seasons||'')+'"></label><label>Capítulos en total<input type="number" data-d="epsTotal" data-n value="'+(d.epsTotal||'')+'"></label></div>':'')
+  +'<div><span class="sm">Etiquetas</span><div class="chips">'+tags.map(t=>'<button class="chip '+((d.tags||[]).includes(t)?'on':'')+'" data-a="ftag" data-v="'+esc(t)+'">'+esc(t)+'</button>').join('')+'</div><input data-newtag placeholder="Otra etiqueta y Enter"></div>'
+  +'<div><span class="sm">¿Quién quería verla?</span><div class="seg">'+['b','a','both'].map(w=>'<button data-a="fwho" data-v="'+w+'" class="'+(d.who===w?'on':'')+'" style="'+(d.who===w?'background:'+whoBg(w):'')+'">'+whoTxt(w)+'</button>').join('')+'</div></div>'
+  +'<button data-a="fsave" style="background:var(--tx);color:var(--bg)">Guardar título</button></div>');
+}
+function stars(it,w){return [1,2,3,4,5].map(n=>'<button class="star '+((it.rating?.[w]||0)>=n?'on':'')+'" data-a="star" data-id="'+it.id+'" data-v="'+w+':'+n+'" aria-label="'+n+' estrellas">★</button>').join('')}
+function detail(id,keep){
+  const it=get(id);if(!it)return;ui.detail=id;ui.mode='detail';const p=it.prog||{};
+  const scroll=$('#sheet').scrollTop;
+  const inp=(k,v,t,extra)=>'<input data-id="'+id+'" data-k="'+k+'" '+(t?'data-t="'+t+'"':'')+' value="'+esc(v)+'" '+(extra||'')+'>';
+  modal('<div class="sp"><span></span><button class="x" data-a="close" aria-label="Cerrar">×</button></div><div style="display:flex;gap:14px"><div style="width:120px;flex:none">'+poster(it)+'</div><div><h2>'+esc(it.title)+'</h2>'
+  +'<p class="sm">'+(it.type==='series'?'Serie':'Película')+(it.year?' · '+it.year:'')+(it.dur?' · '+dur(it.dur):'')+(it.seasons?' · '+pl(it.seasons,'temporada'):'')+'</p>'
+  +'<p class="sm">Metacritic: '+(it.meta||'sin dato')+'</p><span class="tg" style="background:'+whoBg(it.who)+';color:#fff;border:0">'+whoTxt(it.who)+'</span>'
+  +'<div class="chips">'+(it.tags||[]).map(t=>'<button class="chip" data-a="tagjump" data-v="'+esc(t)+'">'+esc(t)+'</button>').join('')+'</div></div></div>'
+  +'<div class="seg mt">'+[['pending','Pendiente'],['progress','En curso'],['seen','Visto']].map(s=>'<button data-a="setst" data-id="'+id+'" data-v="'+s[0]+'" class="'+(it.status===s[0]?'on':'')+'" style="'+(it.status===s[0]?'background:var(--tx);color:var(--bg)':'')+'">'+s[1]+'</button>').join('')+'</div>'
+  +(it.status==='progress'?'<div class="box mt"><b>'+esc(remain(it))+'</b><div class="prog"><div style="width:'+pct(it)+'%"></div></div>'
+    +(it.type==='movie'?'<label>Nos quedamos en (hh:mm:ss)'+inp('pos',hms(it.pos||0),'hms','data-r="1"')+'</label>'
+    :'<div class="two"><label>Temporada actual'+inp('prog.season',p.season||1,'n','data-r="1"')+'</label><label>Capítulo actual'+inp('prog.ep',p.ep||0,'n','data-r="1"')+'</label><label>Capítulos de esta temporada'+inp('prog.epsSeason',p.epsSeason||'','n','data-r="1"')+'</label><label>Capítulos vistos de la serie'+inp('prog.epsSeen',p.epsSeen||0,'n','data-r="1"')+'</label><label>Capítulos totales de la serie'+inp('epsTotal',it.epsTotal||'','n','data-r="1"')+'</label></div>')
+    +(it.type==='movie'&&!it.dur?'<label>Duración total (min)'+inp('dur',it.dur||'','n','data-r="1"')+'</label>':'')+'</div>':'')
+  +(it.status==='seen'?'<div class="box mt"><label>Fecha en que la vieron / terminaron<input type="date" data-id="'+id+'" data-k="seenDate" value="'+esc(it.seenDate||'')+'" data-r="1" '+(it.unk?'disabled':'')+'></label><label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" style="width:auto" data-id="'+id+'" data-k="unk" data-t="chk" data-r="1" '+(it.unk?'checked':'')+'> No recordamos</label></div>':'')
+  +'<div class="box mt"><h3>Notas y comentarios</h3>'+['b','a'].map(w=>'<div class="mt"><b style="color:var(--'+w+')">'+esc(nm(w))+'</b><div>'+stars(it,w)+'</div><textarea data-id="'+id+'" data-k="comment.'+w+'" placeholder="Comentario de '+esc(nm(w))+'">'+esc(it.comment?.[w]||'')+'</textarea></div>').join('')
+  +(avg(it)?'<p class="sm mt">Promedio conjunto: ★ '+avg(it).toFixed(1)+' de 5</p>':'')+'</div>'
+  +'<div class="seg mt"><button data-a="edit" data-id="'+id+'">Editar datos</button><button data-a="del" data-id="'+id+'" style="color:#dc2626">Eliminar</button></div>');
+  if(keep)$('#sheet').scrollTop=scroll;
+}
+function cfgModal(){const c=S.cfg;modal('<div class="sp"><h2>Ajustes de pareja</h2><button class="x" data-a="close" aria-label="Cerrar">×</button></div><div class="f mt">'
+  +'<div class="two"><label>Nombre (azul)<input data-c="na" value="'+esc(c.na)+'"></label><label>Color<input type="color" data-c="ca" value="'+c.ca+'"></label><label>Nombre (rosa)<input data-c="nb" value="'+esc(c.nb)+'"></label><label>Color<input type="color" data-c="cb" value="'+c.cb+'"></label></div>'
+  +'<label>Clave de TMDB (autocompleta portada, duración y géneros)<input data-c="tmdb" value="'+esc(c.tmdb)+'"></label><label>Clave de OMDb (trae el Metascore)<input data-c="omdb" value="'+esc(c.omdb)+'"></label>'
+  +'<button data-a="roomreset">Cambiar código de pareja</button><p class="sm">Sin claves, la búsqueda usa un catálogo de ejemplo y todo se puede completar a mano. Las claves se guardan solo en este navegador.</p></div>')}
+
+/* ============ Acciones ============ */
+const A={
+  tab:(i,v)=>{ui.tab=v;apply()},
+  flt:(i,v,t)=>{ui[t.dataset.k]=v;apply()},
+  tag:(i,v)=>{ui.tag=ui.tag===v?null:v;apply()},
+  tagjump:(i,v,t,e)=>{e.preventDefault();close();ui.tag=v;ui.type=ui.st=ui.who='all';ui.tab='cat';apply()},
+  open:id=>detail(id),close,
+  add:()=>{ui.draft={type:'movie',tags:[],who:'both',status:'pending'};ui.mode='form';form()},
+  manual:(i,v)=>{ui.draft={title:v,type:'movie',tags:[],who:'both',status:'pending'};$('#res').hidden=true;$('#q').value='';ui.mode='form';form()},
+  pick:async(i,v)=>{const r=await Prov.detail({...ui.results[+v]});ui.draft={tags:[],who:'both',status:'pending',...r};$('#res').hidden=true;$('#q').value='';ui.mode='form';form()},
+  ftag:(i,v)=>{const t=ui.draft.tags=ui.draft.tags||[];const k=t.indexOf(v);k<0?t.push(v):t.splice(k,1);form()},
+  fwho:(i,v)=>{ui.draft.who=v;form()},
+  fsave:()=>{const d=ui.draft;if(!d.title?.trim())return toast('Falta el título');
+    if(d.id){Object.assign(get(d.id),d)}else{S.items.push({id:uid(),rating:{},comment:{},prog:{},...d,title:d.title.trim()})}
+    save();const id=d.id;close();apply();toast('Guardado')},
+  edit:id=>{ui.draft=structuredClone(get(id));ui.mode='form';form()},
+  del:id=>{if(confirm('¿Eliminar este título del catálogo?')){S.items=S.items.filter(i=>i.id!==id);save();close();apply()}},
+  setst:(id,v)=>{const it=get(id);it.status=v;if(v==='seen'&&!it.seenDate&&!it.unk)it.seenDate=iso(new Date());save();apply();detail(id,true)},
+  star:(id,v)=>{const[w,n]=v.split(':');const it=get(id);it.rating=it.rating||{};it.rating[w]=it.rating[w]===+n?0:+n;save();apply();detail(id,true)},
+  month:(i,v)=>{ui.cal=new Date(ui.cal.getFullYear(),ui.cal.getMonth()+ +v,1);apply()},
+  day:(i,v)=>{ui.day=ui.day===v?null:v;apply()},
+  spin:()=>{const pool=rlPool();if(!pool.length)return toast('No hay pendientes con esos filtros');let n=0;const tick=()=>{ui.rl.pick=pool[Math.floor(Math.random()*pool.length)].id;apply();n++;if(n<16)setTimeout(tick,60+n*14)};tick()},
+  rlgo:(id,v)=>{const it=get(id);it.status=v;if(v==='seen')it.seenDate=iso(new Date());save();ui.rl.pick=null;apply();toast(v==='seen'?'Pasó a vistos':'Pasó a en curso')},
+  cfg:cfgModal,
+  roomreset:()=>{try{localStorage.removeItem('cine-room')}catch(e){}location.reload()},
+  demo:()=>{DEMO.slice(0,8).forEach((d,i)=>S.items.push({id:uid(),title:d[0],type:d[1],year:d[2],dur:d[3],tags:d[4],meta:d[5],seasons:d[6]||0,epsTotal:d[7]||0,cover:'',who:['both','b','a'][i%3],status:'pending',rating:{},comment:{},prog:{}}));save();apply()}
+};
+document.addEventListener('click',e=>{
+  if(!e.target.closest('.search'))$('#res').hidden=true;
+  if(e.target.id==='modal')return close();
+  const t=e.target.closest('[data-a]');if(!t)return;
+  A[t.dataset.a]?.(t.dataset.id,t.dataset.v,t,e);
+});
+document.addEventListener('change',e=>{
+  const t=e.target,ds=t.dataset;
+  if(ds.rl){ui.rl[ds.rl]=t.value;ui.rl.pick=null;apply();return}
+  if(ds.c){S.cfg[ds.c]=t.value;save();applyCfg();if(ds.c[0]!=='t'&&ds.c[0]!=='o')apply();return}
+  if(ds.d){ui.draft[ds.d]=ds.n!==undefined?(+t.value||0):t.value;if(ds.d==='type')form();return}
+  if(ds.cover!==undefined&&t.files[0]){const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),s=Math.min(1,400/im.width);c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);ui.draft.cover=c.toDataURL('image/jpeg',.8);form()};im.src=r.result};r.readAsDataURL(t.files[0]);return}
+  if(ds.k){const it=get(ds.id);if(!it)return;let v=t.value;
+    if(ds.t==='n')v=+v||0;else if(ds.t==='hms')v=unhms(v);else if(ds.t==='chk')v=t.checked;
+    setPath(it,ds.k,v);save();apply();if(ds.r)detail(ds.id,true)}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.newtag!==undefined){const v=e.target.value.trim();if(v){ui.draft.tags=ui.draft.tags||[];if(!ui.draft.tags.includes(v))ui.draft.tags.push(v);form()}}if(e.key==='Escape')close()});
+
+/* ============ Nube (Supabase) ============
+   1) Pega aquí la URL y la anon key de tu proyecto. 2) El código de pareja se pide al abrir la app y no va en el archivo. */
+const SB_URL='https://jwydeitebzbcuncdqhwj.supabase.co',SB_KEY='sb_publishable_NlGbGE1t0umWavsmIMn2xA_3J3taanz';
+let ROOM='';
+let sb=null,snap={},qt2,pending=false;
+const st=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort()):v);
+const cur=()=>{const m={cfg:st({na:S.cfg.na,nb:S.cfg.nb,ca:S.cfg.ca,cb:S.cfg.cb})};S.items.forEach(i=>m[i.id]=st(i));return m};
+function queuePush(){
+  if(!sb)return;pending=true;clearTimeout(qt2);
+  qt2=setTimeout(async()=>{
+    const c=cur(),old=snap;
+    const up=Object.keys(c).filter(k=>c[k]!==old[k]).map(k=>({room:ROOM,id:k,data:JSON.parse(c[k]),updated_at:new Date().toISOString()}));
+    const del=Object.keys(old).filter(k=>!(k in c));
+    snap=c;let err=null;
+    if(up.length)err=(await sb.from('cine').upsert(up)).error;
+    if(!err&&del.length)err=(await sb.from('cine').delete().eq('room',ROOM).in('id',del)).error;
+    if(err){snap=old;toast('No se pudo subir: '+err.message)}else $('#sync').textContent='Guardado en la nube';pending=false;
+  },400);
+}
+function askRoom(){return new Promise(res=>{
+  modal('<h2>Código de pareja</h2><p class="sm mt">Escriban el mismo código en los dos dispositivos. Protege su catálogo, así que que sea largo y no lo compartan.</p><div class="f mt"><input id="roomIn" placeholder="Por ejemplo: vicente-y-ella-2026" autocomplete="off"><button id="roomGo" style="background:var(--tx);color:var(--bg)">Entrar</button></div>');
+  const go=()=>{const v=$('#roomIn').value.trim();if(v.length<8)return toast('Usa al menos 8 caracteres');try{localStorage.setItem('cine-room',v)}catch(e){}close();res(v)};
+  $('#roomGo').onclick=go;$('#roomIn').onkeydown=e=>{if(e.key==='Enter')go()};
+})}
+async function pull(){
+  if(!sb||pending)return;
+  const{data,error}=await sb.from('cine').select('id,data').eq('room',ROOM);
+  if(error||pending)return;
+  const m={};data.forEach(r=>m[r.id]=st(r.data));
+  if(Object.keys(m).every(k=>m[k]===snap[k])&&Object.keys(snap).every(k=>k in m))return;
+  S.items=data.filter(r=>r.id!=='cfg').map(r=>r.data);
+  const c=data.find(r=>r.id==='cfg');if(c)Object.assign(S.cfg,c.data);
+  snap=m;Sync.push(S);apply();$('#sync').textContent='Actualizado ahora';toast('Tu pareja hizo un cambio');
+}
+async function sbInit(){
+  const off=()=>{$('#sync').textContent='Solo en este dispositivo'};
+  if(!SB_URL||!SB_KEY||!window.supabase)return off();
+  try{ROOM=localStorage.getItem('cine-room')||''}catch(e){}
+  if(!ROOM){$('#sync').textContent='Falta el código de pareja';ROOM=await askRoom()}
+  sb=supabase.createClient(SB_URL,SB_KEY,{global:{headers:{'x-room':ROOM}}});
+  const{data,error}=await sb.from('cine').select('id,data').eq('room',ROOM);
+  if(error){toast('Sin conexión con Supabase: '+error.message);sb=null;return off()}
+  if(data.length){
+    S.items=data.filter(r=>r.id!=='cfg').map(r=>r.data);
+    const c=data.find(r=>r.id==='cfg');if(c)Object.assign(S.cfg,c.data);
+    data.forEach(r=>snap[r.id]=st(r.data));Sync.push(S);apply();
+  }else queuePush();
+  setInterval(pull,4000);addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
+  $('#sync').textContent='Conectado a la nube';
+}
+apply();sbInit();
+</script>
+</body>
+</html>
