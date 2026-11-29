@@ -1,0 +1,13 @@
+name: mantener-activo
+on:
+  schedule:
+    - cron: '0 12 * * *'
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -fsS "https://jwydeitebzbcuncdqhwj.supabase.co/rest/v1/cine?select=id&limit=1" \
+            -H "apikey: sb_publishable_NlGbGE1t0umWavsmIMn2xA_3J3taanz" \
+            -H "x-room: ${{ secrets.ROOM_CODE }}"
