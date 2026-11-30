@@ -311,7 +311,7 @@ function card(it){
   const a=avg(it);
   return '<button class="card" data-a="open" data-id="'+it.id+'"><div class="bar" style="background:'+whoBg(it.who)+'"></div>'+poster(it,1)
   +'<div class="in"><b>'+esc(it.title)+'</b><span class="sm"><b>'+({pending:'Pendiente',progress:'En curso',seen:'Visto'}[it.status])+'</b> · '+(it.type==='series'?'Serie':'Película')+(it.year?' · '+it.year:'')+(it.dur?' · '+dur(it.dur):'')+(it.plat?' · '+esc(it.plat):'')+'</span>'
-  +'<span class="sm">'+(it.meta?'Metacritic '+it.meta:'Sin Metacritic')+(a?' · ★ '+a.toFixed(1):'')+'</span>'+(it.status==='seen'&&ui.tab==='cat'&&ui.rate?(ui.rate.startsWith('miss')?'<span class="sm" style="color:#d97706">'+esc(missingMsg(it))+'</span>':rl(it)):'')
+  +'<span class="sm">'+(it.meta?'Metacritic '+it.meta:'Sin Metacritic')+(a?' · ★ '+a.toFixed(1):'')+'</span>'+(ui.tab==='cat'&&ui.rate==='nometa'?(it.metaNote?'<span class="sm" style="color:#d97706">'+esc(it.metaNote)+'</span>':''):it.status==='seen'&&ui.tab==='cat'&&ui.rate?(ui.rate.startsWith('miss')?'<span class="sm" style="color:#d97706">'+esc(missingMsg(it))+'</span>':rl(it)):'')
   +(it.status==='progress'?'<div class="prog"><div style="width:'+pct(it)+'%"></div></div>':'')
   +'<span>'+(it.tags||[]).slice(0,3).map(t=>'<span class="tg">'+esc(t)+'</span> ').join('')+'</span></div></button>';
 }
@@ -345,6 +345,7 @@ function rateOf(it){
 }
 function rateOk(i){
   const f=ui.rate;if(!f)return true;
+  if(f==='nometa')return !(+i.meta>0);
   if(i.status!=='seen')return false;
   if(f==='miss')return missing(i).length>0;
   if(f==='missa'||f==='missb')return missing(i).some(x=>x.w===f.slice(4));
@@ -353,10 +354,11 @@ function rateOk(i){
 }
 const rl=it=>{const r=it.rating||{};return '<span class="sm">'+WHO.map(w=>esc(nm(w))+' '+(r[w]>0?'★'.repeat(r[w]):'sin nota')).join(' · ')+'</span>'};
 function rateRow(){
+  const nmeta=S.items.filter(i=>!(+i.meta>0)).length;if(ui.rate==='nometa'&&!nmeta)ui.rate='';
   const f=ui.rate||'',n=S.items.filter(i=>i.status==='seen'&&missing(i).length).length,by=ui.rby||'avg';
   const chip=(v,l)=>'<button class="chip '+(f===v?'on':'')+'" data-a="rate" data-v="'+v+'">'+l+'</button>';
   const bc=(v,l)=>'<button class="chip '+(by===v?'on':'')+'" data-a="flt" data-k="rby" data-v="'+v+'">'+l+'</button>';
-  return '<div class="chips"><span class="sm">Calificaciones:</span>'+chip('miss','Falta calificar o escribir ('+n+')')+chip('missb','Falta '+esc(nm('b')))+chip('missa','Falta '+esc(nm('a')))+[1,2,3,4,5].map(k=>chip('s'+k,k+'★')).join('')+'</div>'
+  return (nmeta?'<div role="status" style="border:1px solid #d97706;border-radius:12px;padding:10px 12px;margin:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:180px"><b>Falta Metacritic en '+pl(nmeta,'título')+'</b><br><span class="sm">Las series suelen venir sin puntaje en OMDb: puedes escribirlo a mano en la ficha.</span></span><button data-a="rate" data-v="nometa">'+(f==='nometa'?'Ver todos':'Ver cuáles')+'</button><button data-a="updmeta">Buscar en OMDb</button></div>':'')+'<div class="chips"><span class="sm">Calificaciones:</span>'+chip('miss','Falta calificar o escribir ('+n+')')+chip('missb','Falta '+esc(nm('b')))+chip('missa','Falta '+esc(nm('a')))+[1,2,3,4,5].map(k=>chip('s'+k,k+'★')).join('')+'</div>'
    +(f[0]==='s'?'<div class="chips"><span class="sm">Según:</span>'+bc('avg','Promedio de los dos')+bc('b',esc(nm('b')))+bc('a',esc(nm('a')))+'</div>':'');
 }
 function missBox(seen){
@@ -471,11 +473,11 @@ function cfgModal(){const c=S.cfg;modal('<div class="sp"><h2>Ajustes de pareja</
 /* ============ Acciones ============ */
 const A={
   tab:(i,v)=>{ui.tab=v;apply()},
-  flt:(i,v,t)=>{ui[t.dataset.k]=v;if(t.dataset.k==='st'&&v!=='seen')ui.rate='';apply()},
+  flt:(i,v,t)=>{ui[t.dataset.k]=v;if(t.dataset.k==='st'&&v!=='seen'&&ui.rate!=='nometa')ui.rate='';apply()},
   tag:(i,v)=>{ui.tag=ui.tag===v?null:v;apply()},
   tagjump:(i,v,t,e)=>{e.preventDefault();close();ui.tag=v;ui.type=ui.st=ui.who='all';ui.tab='cat';apply()},
   open:id=>{detail(id);if(ui.rate){const e=$('#ratebox');e&&e.scrollIntoView()}},close,
-  rate:(i,v)=>{ui.rate=ui.rate===v?'':v;if(ui.rate)ui.st='seen';apply()},
+  rate:(i,v)=>{ui.rate=ui.rate===v?'':v;if(ui.rate&&ui.rate!=='nometa')ui.st='seen';apply()},
   gomiss:()=>{ui.tab='cat';ui.type='all';ui.st='seen';ui.who='all';ui.tag=null;ui.plat='all';ui.q='';ui.rate='miss';apply()},
   add:()=>{ui.draft={type:'movie',tags:[],who:'both',status:'pending'};ui.mode='form';form()},
   manual:(i,v)=>{ui.draft={title:v,type:'movie',tags:[],who:'both',status:'pending'};$('#res').hidden=true;$('#q').value='';ui.mode='form';form()},
