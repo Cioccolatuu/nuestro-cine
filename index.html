@@ -311,7 +311,7 @@ function card(it){
   const a=avg(it);
   return '<button class="card" data-a="open" data-id="'+it.id+'"><div class="bar" style="background:'+whoBg(it.who)+'"></div>'+poster(it,1)
   +'<div class="in"><b>'+esc(it.title)+'</b><span class="sm"><b>'+({pending:'Pendiente',progress:'En curso',seen:'Visto'}[it.status])+'</b> · '+(it.type==='series'?'Serie':'Película')+(it.year?' · '+it.year:'')+(it.dur?' · '+dur(it.dur):'')+(it.plat?' · '+esc(it.plat):'')+'</span>'
-  +'<span class="sm">'+(it.meta?'Metacritic '+it.meta:'Sin Metacritic')+(a?' · ★ '+a.toFixed(1):'')+'</span>'
+  +'<span class="sm">'+(it.meta?'Metacritic '+it.meta:'Sin Metacritic')+(a?' · ★ '+a.toFixed(1):'')+'</span>'+(it.status==='seen'&&ui.tab==='cat'&&ui.rate?(ui.rate.startsWith('miss')?'<span class="sm" style="color:#d97706">'+esc(missingMsg(it))+'</span>':rl(it)):'')
   +(it.status==='progress'?'<div class="prog"><div style="width:'+pct(it)+'%"></div></div>':'')
   +'<span>'+(it.tags||[]).slice(0,3).map(t=>'<span class="tg">'+esc(t)+'</span> ').join('')+'</span></div></button>';
 }
@@ -324,23 +324,60 @@ function vHome(){
   if(!S.items.length)return empty('Todavía no tienen títulos. Busquen uno arriba o toquen + para agregar el primero.');
   return (prog.length?'<section class="box alert"><h2>Nos falta terminar</h2><div class="row mt">'+prog.map(i=>'<button class="card" data-a="open" data-id="'+i.id+'" style="padding:10px;gap:4px"><b>'+esc(i.title)+'</b><span class="sm">'+esc(remain(i))+'</span><div class="prog"><div style="width:'+pct(i)+'%"></div></div></button>').join('')+'</div></section>':'')
   +'<section class="box"><div class="sp"><h2>¿Qué vemos hoy?</h2><button data-a="tab" data-v="roulette">Ir a la ruleta</button></div><p class="sm">'+pl(pend.length,'título pendiente')+', '+pl(prog.length,'en curso')+' y '+pl(seen.length,'visto')+'.</p></section>'
-  +'<section class="box top5"><h2>Etiquetas más vistas</h2>'+(top.length?top.map((t,i)=>'<div><em>'+(i+1)+'</em><span><b><a href="#" data-a="tagjump" data-v="'+esc(t[0])+'" style="color:inherit">'+esc(t[0])+'</a></b><br><span class="sm">Han visto '+pl(t[1],'título')+' de '+esc(t[0].toLowerCase())+'</span></span></div>').join(''):'<p class="sm">Cuando marquen títulos como vistos, aquí aparece su top 5.</p>')+'</section>'
+  +missBox(seen)+'<section class="box top5"><h2>Etiquetas más vistas</h2>'+(top.length?top.map((t,i)=>'<div><em>'+(i+1)+'</em><span><b><a href="#" data-a="tagjump" data-v="'+esc(t[0])+'" style="color:inherit">'+esc(t[0])+'</a></b><br><span class="sm">Han visto '+pl(t[1],'título')+' de '+esc(t[0].toLowerCase())+'</span></span></div>').join(''):'<p class="sm">Cuando marquen títulos como vistos, aquí aparece su top 5.</p>')+'</section>'
   +(pend.length?'<h2 style="margin:6px 0 10px">Pendientes recientes</h2><div class="grid">'+pend.slice(-6).reverse().map(card).join('')+'</div>':'');
 }
+/* ============ Calificaciones: lo que falta y filtros por estrellas ============ */
+const WHO=['b','a'];
+function missing(it){
+  const m=[];
+  WHO.forEach(w=>{const p=[];
+    if(!((it.rating&&it.rating[w])>0))p.push('calificación');
+    if(!((it.comment&&it.comment[w]||'').trim()))p.push('crítica');
+    if(p.length)m.push({w,p})});
+  return m;
+}
+const missingMsg=it=>missing(it).map(x=>'Falta '+x.p.join(' y ')+' de '+nm(x.w)).join(' · ');
+function rateOf(it){
+  const by=ui.rby||'avg',r=it.rating||{};
+  if(by==='avg'){const v=[r.a,r.b].filter(x=>x>0);return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):0}
+  return +r[by]||0;
+}
+function rateOk(i){
+  const f=ui.rate;if(!f)return true;
+  if(i.status!=='seen')return false;
+  if(f==='miss')return missing(i).length>0;
+  if(f==='missa'||f==='missb')return missing(i).some(x=>x.w===f.slice(4));
+  if(f[0]==='s')return rateOf(i)===+f.slice(1);
+  return true;
+}
+const rl=it=>{const r=it.rating||{};return '<span class="sm">'+WHO.map(w=>esc(nm(w))+' '+(r[w]>0?'★'.repeat(r[w]):'sin nota')).join(' · ')+'</span>'};
+function rateRow(){
+  const f=ui.rate||'',n=S.items.filter(i=>i.status==='seen'&&missing(i).length).length,by=ui.rby||'avg';
+  const chip=(v,l)=>'<button class="chip '+(f===v?'on':'')+'" data-a="rate" data-v="'+v+'">'+l+'</button>';
+  const bc=(v,l)=>'<button class="chip '+(by===v?'on':'')+'" data-a="flt" data-k="rby" data-v="'+v+'">'+l+'</button>';
+  return '<div class="chips"><span class="sm">Calificaciones:</span>'+chip('miss','Falta calificar o escribir ('+n+')')+chip('missb','Falta '+esc(nm('b')))+chip('missa','Falta '+esc(nm('a')))+[1,2,3,4,5].map(k=>chip('s'+k,k+'★')).join('')+'</div>'
+   +(f[0]==='s'?'<div class="chips"><span class="sm">Según:</span>'+bc('avg','Promedio de los dos')+bc('b',esc(nm('b')))+bc('a',esc(nm('a')))+'</div>':'');
+}
+function missBox(seen){
+  const n=seen.filter(i=>missing(i).length).length;
+  return n?'<section class="box"><div class="sp"><div><h2>Falta calificar o escribir</h2><p class="sm">'+pl(n,'título visto')+' con calificación o crítica pendiente.</p></div><button data-a="gomiss">Completar</button></div></section>':'';
+}
+
 const ST={pending:'Pendiente',progress:'En curso',seen:'Visto'};
 const byTitle=(a,b)=>a.title.localeCompare(b.title,'es',{numeric:true,sensitivity:'base',ignorePunctuation:true});
 function catList(){
   const q=norm((ui.q||'').trim());
-  const L=S.items.filter(i=>(ui.type==='all'||i.type===ui.type)&&(ui.st==='all'||i.status===ui.st)&&(ui.who==='all'||i.who===ui.who)&&(!ui.tag||(i.tags||[]).includes(ui.tag))&&platOk(i)&&(!q||norm(i.title+' '+(i.plat||'')).includes(q))).sort(byTitle);
+  const L=S.items.filter(i=>(ui.type==='all'||i.type===ui.type)&&(ui.st==='all'||i.status===ui.st)&&(ui.who==='all'||i.who===ui.who)&&(!ui.tag||(i.tags||[]).includes(ui.tag))&&platOk(i)&&rateOk(i)&&(!q||norm(i.title+' '+(i.plat||'')).includes(q))).sort(byTitle);
   return L.length?'<p class="sm mt">'+pl(L.length,'título')+'</p><div class="grid">'+L.map(card).join('')+'</div>'
-    :S.items.length?'<p class="sm mt">'+(q?'No hay nada llamado «'+esc(ui.q)+'» en el catálogo. Pueden agregarlo con la lupa de arriba.':'Nada coincide con estos filtros.')+'</p>':empty('El catálogo está vacío.');
+    :S.items.length?'<p class="sm mt">'+(q?'No hay nada llamado «'+esc(ui.q)+'» en el catálogo. Pueden agregarlo con la lupa de arriba.':(ui.rate==='miss'?'¡Todo al día! No falta ninguna calificación ni crítica.':'Nada coincide con estos filtros.'))+'</p>':empty('El catálogo está vacío.');
 }
 function vCat(){
   const tags=[...new Set(S.items.flatMap(i=>i.tags||[]))].sort();
   const seg=(k,opts)=>'<div class="chips">'+opts.map(o=>'<button class="chip '+(ui[k]===o[0]?'on':'')+'" data-a="flt" data-k="'+k+'" data-v="'+o[0]+'">'+o[1]+'</button>').join('')+'</div>';
   return seg('type',[['all','Todo'],['movie','Películas'],['series','Series']])+seg('st',[['all','Todos los estados'],['pending','Pendientes'],['progress','En curso'],['seen','Vistos']])
    +seg('who',[['all','De cualquiera'],['b','Quería '+S.cfg.nb],['a','Quería '+S.cfg.na],['both','Los dos']])
-   +platRow()+'<div class="search" style="margin:12px 0 6px"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="cq" placeholder="Buscar en nuestro catálogo (ej. Toy Story 2)" autocomplete="off" value="'+esc(ui.q||'')+'"><button class="x" id="cqx" data-a="cqx" aria-label="Limpiar búsqueda" style="position:absolute;right:8px;top:6px;line-height:1"'+(ui.q?'':' hidden')+'>×</button></div>'
+   +rateRow()+platRow()+'<div class="search" style="margin:12px 0 6px"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="cq" placeholder="Buscar en nuestro catálogo (ej. Toy Story 2)" autocomplete="off" value="'+esc(ui.q||'')+'"><button class="x" id="cqx" data-a="cqx" aria-label="Limpiar búsqueda" style="position:absolute;right:8px;top:6px;line-height:1"'+(ui.q?'':' hidden')+'>×</button></div>'
    +'<div class="chips">'+tags.map(t=>'<button class="chip '+(ui.tag===t?'on':'')+'" data-a="tag" data-v="'+esc(t)+'">'+esc(t)+'</button>').join('')+'</div>'
    +'<div id="catres">'+catList()+'</div>';
 }
@@ -421,7 +458,7 @@ function detail(id,keep){
     :'<div class="two"><label>Temporada actual'+inp('prog.season',p.season||1,'n','data-r="1" data-live')+'</label><label>Capítulo actual'+inp('prog.ep',p.ep||0,'n','data-r="1" data-live')+'</label></div><label>Capítulos por temporada (separados por coma)'+inp('sEps',(it.sEps||[]).join(','),'list','data-r="1" placeholder="24,24,25,24…"')+'</label><div class="two"><label>Total de capítulos de la serie'+inp('epsTotal',it.epsTotal||'','n','data-r="1" data-live')+'</label><label>Capítulos de esta temporada (si no hay lista)'+inp('prog.epsSeason',p.epsSeason||'','n','data-r="1" data-live')+'</label></div>')
     +(it.type==='movie'&&!it.dur?'<label>Duración total (min)'+inp('dur',it.dur||'','n','data-r="1"')+'</label>':'')+'</div>':'')
   +(it.status==='seen'?'<div class="box mt"><label>Fecha en que la vieron / terminaron<input type="date" data-id="'+id+'" data-k="seenDate" value="'+esc(it.seenDate||'')+'" data-r="1" '+(it.unk?'disabled':'')+'></label><label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" style="width:auto" data-id="'+id+'" data-k="unk" data-t="chk" data-r="1" '+(it.unk?'checked':'')+'> No recordamos</label></div>':'')
-  +'<div class="box mt"><label>Metacritic (0 a 100)'+inp('meta',it.meta||'','n','data-r="1" type="number" min="0" max="100"')+'</label>'+(!it.meta&&it.metaNote?'<p class="sm">'+esc(it.metaNote)+'</p>':'')+'</div><div class="box mt"><h3>Notas y comentarios</h3>'+['b','a'].map(w=>'<div class="mt"><b style="color:var(--'+w+')">'+esc(nm(w))+'</b><div>'+stars(it,w)+'</div><textarea data-id="'+id+'" data-k="comment.'+w+'" placeholder="Comentario de '+esc(nm(w))+'">'+esc(it.comment?.[w]||'')+'</textarea></div>').join('')
+  +'<div class="box mt"><label>Metacritic (0 a 100)'+inp('meta',it.meta||'','n','data-r="1" type="number" min="0" max="100"')+'</label>'+(!it.meta&&it.metaNote?'<p class="sm">'+esc(it.metaNote)+'</p>':'')+'</div><div class="box mt" id="ratebox"><h3>Notas y comentarios</h3>'+(it.status==='seen'&&missing(it).length?'<p class="sm" style="color:#d97706">'+esc(missingMsg(it))+'</p>':'')+['b','a'].map(w=>'<div class="mt"><b style="color:var(--'+w+')">'+esc(nm(w))+'</b><div>'+stars(it,w)+'</div><textarea data-id="'+id+'" data-k="comment.'+w+'" placeholder="Comentario de '+esc(nm(w))+'">'+esc(it.comment?.[w]||'')+'</textarea></div>').join('')
   +(avg(it)?'<p class="sm mt">Promedio conjunto: ★ '+avg(it).toFixed(1)+' de 5</p>':'')+'</div>'
   +'<div class="seg mt"><button data-a="edit" data-id="'+id+'">Editar datos</button><button data-a="del" data-id="'+id+'" style="color:#dc2626">Eliminar</button></div>');
   if(keep)$('#sheet').scrollTop=scroll;
@@ -434,10 +471,12 @@ function cfgModal(){const c=S.cfg;modal('<div class="sp"><h2>Ajustes de pareja</
 /* ============ Acciones ============ */
 const A={
   tab:(i,v)=>{ui.tab=v;apply()},
-  flt:(i,v,t)=>{ui[t.dataset.k]=v;apply()},
+  flt:(i,v,t)=>{ui[t.dataset.k]=v;if(t.dataset.k==='st'&&v!=='seen')ui.rate='';apply()},
   tag:(i,v)=>{ui.tag=ui.tag===v?null:v;apply()},
   tagjump:(i,v,t,e)=>{e.preventDefault();close();ui.tag=v;ui.type=ui.st=ui.who='all';ui.tab='cat';apply()},
-  open:id=>detail(id),close,
+  open:id=>{detail(id);if(ui.rate){const e=$('#ratebox');e&&e.scrollIntoView()}},close,
+  rate:(i,v)=>{ui.rate=ui.rate===v?'':v;if(ui.rate)ui.st='seen';apply()},
+  gomiss:()=>{ui.tab='cat';ui.type='all';ui.st='seen';ui.who='all';ui.tag=null;ui.plat='all';ui.q='';ui.rate='miss';apply()},
   add:()=>{ui.draft={type:'movie',tags:[],who:'both',status:'pending'};ui.mode='form';form()},
   manual:(i,v)=>{ui.draft={title:v,type:'movie',tags:[],who:'both',status:'pending'};$('#res').hidden=true;$('#q').value='';ui.mode='form';form()},
   pick:async(i,v)=>{const x=ui.results[+v];$('#res').innerHTML='<p class="sm" style="padding:12px">Cargando datos de «'+esc(x.title)+'»…</p>';
