@@ -213,7 +213,7 @@ async function refreshProvs(){
 }
 
 async function getMeta(imdb,title,year,type){
-  const k=S.cfg.omdb;if(!k)return{note:'Falta la clave de OMDb (pégala en Ajustes)'};
+  const k=(S.cfg.omdb||'').trim();if(!k)return{note:'Falta la clave de OMDb (pégala en Ajustes)'};
   const qs=[];if(imdb)qs.push('i='+imdb);
   qs.push('t='+encodeURIComponent(title)+(year?'&y='+year:'')+'&type='+(type==='series'?'series':'movie'));
   let note='';
@@ -222,7 +222,7 @@ async function getMeta(imdb,title,year,type){
       const o=await(await fetch('https://www.omdbapi.com/?'+q+'&apikey='+k)).json();
       if(o.Response==='False'){const e=o.Error||'';
         if(/limit/i.test(e))return{note:'OMDb: se alcanzó el límite diario de consultas'};
-        if(/api key/i.test(e))return{note:'OMDb: la clave no es válida o no está activada'};
+        if(/api key/i.test(e))return{note:'OMDb: la clave no es válida o no está activada (OMDb responde: '+e+')'};
         note='OMDb no encontró el título';continue}
       const m=parseInt(o.Metascore);if(m)return{meta:m,imdb:o.imdbID};
       return{note:'OMDb devolvió N/A como Metascore: escríbelo a mano'};
@@ -328,9 +328,10 @@ function vHome(){
   +(pend.length?'<h2 style="margin:6px 0 10px">Pendientes recientes</h2><div class="grid">'+pend.slice(-6).reverse().map(card).join('')+'</div>':'');
 }
 const ST={pending:'Pendiente',progress:'En curso',seen:'Visto'};
+const byTitle=(a,b)=>a.title.localeCompare(b.title,'es',{numeric:true,sensitivity:'base',ignorePunctuation:true});
 function catList(){
   const q=norm((ui.q||'').trim());
-  const L=S.items.filter(i=>(ui.type==='all'||i.type===ui.type)&&(ui.st==='all'||i.status===ui.st)&&(ui.who==='all'||i.who===ui.who)&&(!ui.tag||(i.tags||[]).includes(ui.tag))&&platOk(i)&&(!q||norm(i.title+' '+(i.plat||'')).includes(q)));
+  const L=S.items.filter(i=>(ui.type==='all'||i.type===ui.type)&&(ui.st==='all'||i.status===ui.st)&&(ui.who==='all'||i.who===ui.who)&&(!ui.tag||(i.tags||[]).includes(ui.tag))&&platOk(i)&&(!q||norm(i.title+' '+(i.plat||'')).includes(q))).sort(byTitle);
   return L.length?'<p class="sm mt">'+pl(L.length,'título')+'</p><div class="grid">'+L.map(card).join('')+'</div>'
     :S.items.length?'<p class="sm mt">'+(q?'No hay nada llamado «'+esc(ui.q)+'» en el catálogo. Pueden agregarlo con la lupa de arriba.':'Nada coincide con estos filtros.')+'</p>':empty('El catálogo está vacío.');
 }
@@ -475,7 +476,7 @@ document.addEventListener('change',e=>{
   const t=e.target,ds=t.dataset;
   if(ds.sub){const a=S.cfg.subs=S.cfg.subs||[],k=a.indexOf(ds.sub);t.checked?(k<0&&a.push(ds.sub)):(k>=0&&a.splice(k,1));save();apply();return}
   if(ds.rl){ui.rl[ds.rl]=t.value;ui.rl.pick=null;apply();return}
-  if(ds.c){S.cfg[ds.c]=ds.c==='region'?(t.value.trim().toUpperCase().slice(0,2)||'CL'):t.value;save();applyCfg();if(ds.c[0]!=='t'&&ds.c[0]!=='o')apply();return}
+  if(ds.c){S.cfg[ds.c]=ds.c==='region'?(t.value.trim().toUpperCase().slice(0,2)||'CL'):t.value.trim();save();applyCfg();if(ds.c[0]!=='t'&&ds.c[0]!=='o')apply();return}
   if(ds.d){let v=t.value;if(ds.n!==undefined)v=+v||0;else if(ds.t==='hms')v=unhms(v);else if(ds.t==='chk')v=t.checked;setPath(ui.draft,ds.d,v);if(ds.d==='type'||ds.t==='chk')form();return}
   if(ds.cover!==undefined&&t.files[0]){const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),s=Math.min(1,400/im.width);c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);ui.draft.cover=c.toDataURL('image/jpeg',.8);form()};im.src=r.result};r.readAsDataURL(t.files[0]);return}
   if(ds.k){const it=get(ds.id);if(!it)return;let v=t.value;
